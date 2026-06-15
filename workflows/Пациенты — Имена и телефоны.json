@@ -1,0 +1,175 @@
+{
+  "updatedAt": "2026-06-11T06:45:51.000Z",
+  "createdAt": "2026-06-04T08:19:35.021Z",
+  "id": "5D0f276jEQVODkvd",
+  "name": "Пациенты — Имена и телефоны",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "trigger1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "read1",
+      "name": "Читать расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "април 26",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "code1",
+      "name": "Извлечь имя и телефон",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const seen = new Set();\nconst result = [];\n\nfor (const item of items) {\n  const row = item.json;\n  const allText = Object.values(row).map(v => String(v || '')).join(' ');\n\n  const phoneMatch = allText.match(/[+]?[0-9][\\d\\s\\-]{7,15}/);\n  const phone = phoneMatch ? phoneMatch[0].trim() : '';\n\n  const nameMatch = allText.match(/[А-ЯЁа-яё][а-яё]{1,}\\s+[А-ЯЁа-яё][а-яё]{1,}/);\n  if (!nameMatch) continue;\n\n  const fullName = nameMatch[0].trim();\n  if (seen.has(fullName)) continue;\n  seen.add(fullName);\n\n  result.push({ json: { col_a: fullName, col_b: phone } });\n}\n\nreturn result;"
+      }
+    },
+    {
+      "id": "write1",
+      "name": "Записать новый лист",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Контакты пациентов",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Читать расписание",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать расписание": {
+      "main": [
+        [
+          {
+            "node": "Извлечь имя и телефон",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Извлечь имя и телефон": {
+      "main": [
+        [
+          {
+            "node": "Записать новый лист",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "f9db3175-69ad-4de8-8763-0b7e1e25a149",
+  "activeVersionId": null,
+  "versionCounter": 4,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T08:19:35.023Z",
+      "createdAt": "2026-06-04T08:19:35.023Z",
+      "role": "workflow:owner",
+      "workflowId": "5D0f276jEQVODkvd",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

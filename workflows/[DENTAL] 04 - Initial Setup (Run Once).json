@@ -1,0 +1,336 @@
+{
+  "updatedAt": "2026-06-11T06:45:31.000Z",
+  "createdAt": "2026-06-02T17:37:27.775Z",
+  "id": "JGwzjHPsjmoTF7GP",
+  "name": "[DENTAL] 04 - Initial Setup (Run Once)",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "manual-trigger",
+      "name": "Run Setup Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "write-msglog-headers",
+      "name": "Create MessageLog Headers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        200
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "VisitDate": "VisitDate",
+            "PatientName": "PatientName",
+            "ProcedureCategory": "ProcedureCategory",
+            "Phone": "Phone",
+            "Doctor": "Doctor",
+            "SentAt": "SentAt",
+            "Channel": "Channel",
+            "DeliveryStatus": "DeliveryStatus",
+            "MessageID": "MessageID"
+          },
+          "matchingColumns": [
+            "VisitDate"
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "range": "A1:I1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "write-errlog-headers",
+      "name": "Create ErrorLog Headers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        360
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "Timestamp",
+            "PatientName": "PatientName",
+            "RawText": "RawText",
+            "ErrorType": "ErrorType",
+            "ErrorDescription": "ErrorDescription",
+            "WorkflowStep": "WorkflowStep"
+          },
+          "matchingColumns": [
+            "Timestamp"
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "range": "A1:F1"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "populate-templates",
+      "name": "Populate Default Templates",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        680,
+        280
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Templates",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "templates-data",
+      "name": "Template Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const templates = [\n  {Procedure: 'Professional Cleaning', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! След почистването: избягвайте оцветени напитки 24ч. Четкайте 2 пъти дневно. При чувствителност — нормална реакция, отминава за 1-2 дни.'},\n  {Procedure: 'Tooth Extraction', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след вадене на зъб: Не плюйте 24ч. Приемайте предписаните болкоуспокояващи. Студени компреси 10мин. При силно кървене — свържете се с нас. Д-р {{doctor}} желае бързо възстановяване!'},\n  {Procedure: 'Orthodontics', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след ортодонтска процедура: Лек дискомфорт 2-3 дни е нормален. Избягвайте твърди храни. Поддържайте хигиена около апарата. {{clinic_name}} е на разположение!'},\n  {Procedure: 'Therapeutic Treatment', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след пломба: Не дъвчете от лекувания зъб 2ч. При неравен укус — обадете се за корекция. Д-р {{doctor}} Ви благодари за доверието!'},\n  {Procedure: 'Prosthetics', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след протетична процедура: Свикването отнема 1-2 седмици. Избягвайте твърди храни. При дискомфорт след 1 седмица — посетете ни. {{clinic_name}}'},\n  {Procedure: 'Consultation', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! При въпроси или за запис — свържете се с нас. Пазете здравето си!'},\n  {Procedure: 'Implant Placement', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след имплант: Избягвайте горещи храни 24ч. Не пушете 2 седмици. Приемайте предписаните медикаменти. Контролен при д-р {{doctor}} на уречената дата. При тревожни симптоми — незабавно се свържете!'},\n  {Procedure: 'Pediatric Dentistry', Language: 'bg', Template: 'Уважаеми родители на {{patient_name}}, след детската процедура: Нормална активност след 1ч. Избягвайте горещи храни 2ч. Похвалете детето за смелостта! {{clinic_name}}'},\n  {Procedure: 'Surgery', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, след хирургична интервенция: Следвайте СТРИКТНО инструкциите на д-р {{doctor}}. Приемайте медикаментите редовно. Избягвайте физическо усилие 48ч. При температура или силна болка — потърсете ни ВЕДНАГА!'},\n  {Procedure: 'Unknown', Language: 'bg', Template: 'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! При въпроси след процедурата — свържете се с нас. Пазете здравето си!'}\n];\nreturn templates.map(t => ({json: t}));\n"
+      }
+    },
+    {
+      "id": "populate-config",
+      "name": "Populate Config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        900,
+        380
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Config",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "config-data",
+      "name": "Config Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        500
+      ],
+      "parameters": {
+        "jsCode": "return [\n  {Key: 'clinic_name', Value: 'КитГруп Дентал'},\n  {Key: 'schedule_spreadsheet_id', Value: 'SCHEDULE_SPREADSHEET_ID'},\n  {Key: 'schedule_sheet_name', Value: 'SCHEDULE_SHEET_NAME'},\n  {Key: 'patients_spreadsheet_id', Value: 'PATIENTS_SPREADSHEET_ID'},\n  {Key: 'patients_sheet_name', Value: 'PATIENTS_SHEET_NAME'},\n  {Key: 'default_language', Value: 'bg'},\n  {Key: 'message_window_minutes', Value: '30'},\n  {Key: 'fuzzy_confidence_threshold', Value: '0.7'},\n  {Key: 'viber_sender_name', Value: 'КитГруп Дентал'}\n].map(r => ({json: r}));\n"
+      }
+    },
+    {
+      "id": "done-node",
+      "name": "Setup Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        380
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Run Setup Manually": {
+      "main": [
+        [
+          {
+            "node": "Create MessageLog Headers",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create ErrorLog Headers",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Template Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Config Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create MessageLog Headers": {
+      "main": [
+        [
+          {
+            "node": "Populate Default Templates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create ErrorLog Headers": {
+      "main": [
+        [
+          {
+            "node": "Populate Default Templates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template Data": {
+      "main": [
+        [
+          {
+            "node": "Populate Default Templates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Data": {
+      "main": [
+        [
+          {
+            "node": "Populate Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Populate Default Templates": {
+      "main": [
+        [
+          {
+            "node": "Setup Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Populate Config": {
+      "main": [
+        [
+          {
+            "node": "Setup Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "de34e41d-dcfc-4efa-bb88-cf39f7f81293",
+  "activeVersionId": null,
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-02T17:37:27.777Z",
+      "createdAt": "2026-06-02T17:37:27.777Z",
+      "role": "workflow:owner",
+      "workflowId": "JGwzjHPsjmoTF7GP",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

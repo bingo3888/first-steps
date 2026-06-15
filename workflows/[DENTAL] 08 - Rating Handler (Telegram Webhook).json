@@ -1,0 +1,1106 @@
+{
+  "updatedAt": "2026-06-07T18:06:05.438Z",
+  "createdAt": "2026-06-04T19:36:47.129Z",
+  "id": "t2nvqLeVElOIfA6h",
+  "name": "[DENTAL] 08 - Rating Handler (Telegram Webhook)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tgTrigger",
+      "name": "Telegram Вебхук",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "53bcc6a9-37f4-44d9-bc6a-9ee7a308bbb8"
+    },
+    {
+      "id": "routeType",
+      "name": "Тип события",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.callback_query }}",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "callback"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "exists"
+                    }
+                  }
+                ]
+              },
+              "outputKey": "message"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      }
+    },
+    {
+      "id": "parseCallback",
+      "name": "Обработать callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const cb = $json.callback_query;\nif (!cb) return [];\n\nconst chatId = String(cb.from.id);\nconst data = cb.data || '';\nconst msgId = cb.message ? cb.message.message_id : null;\nconst firstName = cb.from.first_name || 'Пациент';\n\n// Формат callback_data: rate_YYYY-MM-DD_ИМЯ_РЕЙТИНГ\nconst parts = data.split('_');\nconst rating = parseInt(parts[parts.length - 1]);\n\nif (!rating || rating < 1 || rating > 5) return [];\n\n// Извлечь имя доктора из callback_data (2-й элемент — дата)\nconst visitDate = parts[1] || new Date().toISOString().split('T')[0];\nconst patientParts = parts.slice(2, parts.length - 1);\nconst patientKey = patientParts.join(' ');\n\nlet replyText = '';\nlet askComment = false;\n\nif (rating === 5) {\n  replyText = `🌟 ${firstName}, огромное спасибо за вашу оценку!\\n\\nМы очень рады, что визит прошёл именно так, как вы того заслуживаете 😊\\n\\nЗаботиться о вашей улыбке — это наше призвание, и ваши слова вдохновляют всю команду Ident продолжать работу с теплом и вниманием к каждому пациенту.\\n\\nДо встречи на следующем визите! 💙\\n\\nС заботой о вас, ваш Ident 🦷`;\n  askComment = false;\n} else if (rating === 4) {\n  replyText = `💙 ${firstName}, спасибо за вашу оценку!\\n\\nМы рады, что визит в целом прошёл хорошо. Нам важно стать для вас ещё лучше.\\n\\nПожалуйста, напишите — что именно мы могли бы улучшить? Это поможет сделать каждый следующий визит ещё более комфортным для вас 🙏`;\n  askComment = true;\n} else if (rating === 3) {\n  replyText = `${firstName}, спасибо, что нашли время поделиться своим мнением.\\n\\nМы огорчены, что визит не оправдал ваших ожиданий. Каждый пациент заслуживает отличного опыта, и мы хотим разобраться, что пошло не так.\\n\\nПожалуйста, напишите нам — что именно вас расстроило? Мы обязательно учтём это 🙏`;\n  askComment = true;\n} else if (rating === 2) {\n  replyText = `${firstName}, нам очень жаль, что визит не оправдал ваших ожиданий 😔\\n\\nМы серьёзно относимся к каждому отзыву. Расскажите пожалуйста, что именно вас расстроило — качество лечения, сервис, ожидание или что-то другое?\\n\\nВаш ответ поможет нам стать лучше и не допустить подобного впредь. Мы ценим вас как пациента 🙏`;\n  askComment = true;\n} else {\n  replyText = `${firstName}, нам искренне жаль, что ваш визит оказался таким разочаровывающим 😢\\n\\nПожалуйста, расскажите нам подробнее, что произошло? Мы хотим понять ситуацию и обязательно всё исправим.\\n\\nВаше доверие для нас бесценно, и мы сделаем всё возможное, чтобы вернуть его 🙏`;\n  askComment = true;\n}\n\nreturn [{ json: { chatId, rating, firstName, visitDate, patientKey, replyText, askComment, callbackId: cb.id, msgId } }];"
+      }
+    },
+    {
+      "id": "parseMessage",
+      "name": "Обработать сообщение",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const msg = $json.message;\nif (!msg) return [];\nconst chatId = String(msg.chat.id);\nconst text = msg.text || '';\nconst firstName = msg.from ? (msg.from.first_name || '') : '';\nif (text.startsWith('/')) return []; // Игнорировать команды\nreturn [{ json: { chatId, text, firstName, isComment: true } }];"
+      }
+    },
+    {
+      "id": "answerCallback",
+      "name": "Ответить на callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callbackId }}",
+        "text": "={{ '✅ Оценка ' + $json.rating + ' принята!' }}",
+        "additionalFields": {
+          "showAlert": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "a977ec17-fc41-4d18-abb9-11bb21ae7fa0",
+      "continueOnFail": true
+    },
+    {
+      "id": "sendRatingReply",
+      "name": "Отправить ответ на оценку",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        120
+      ],
+      "parameters": {
+        "chatId": "={{ $('Обработать callback').first().json.chatId }}",
+        "text": "={{ $('Обработать callback').first().json.replyText }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "ac6d2237-2075-4325-9287-8f50c889b766"
+    },
+    {
+      "id": "saveRating",
+      "name": "Сохранить оценку",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Оценки",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ new Date().toISOString() }}",
+            "VisitDate": "={{ $json.visitDate }}",
+            "PatientName": "={{ $json.fullName }}",
+            "ChatID": "={{ $json.chatId }}",
+            "Rating": "={{ $json.rating }}",
+            "Comment": "",
+            "Status": "={{ $json.askComment ? 'pending_comment' : 'done' }}",
+            "Phone": "={{ $json.phone }}"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "readPending",
+      "name": "Ищем отправить ожидающий отзыв",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        420
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Оценки",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "matchComment",
+      "name": "Найти ожидающую запись",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const { chatId, text, firstName } = $('Обработать сообщение').first().json;\n\nlet pendingRow = null;\nlet rowIndex = -1;\nconst rows = $('Ищем отправить ожидающий отзыв').all();\n\nfor (let i = 0; i < rows.length; i++) {\n  const r = rows[i].json;\n  if (String(r.ChatID) === String(chatId) && r.Status === 'pending_comment') {\n    pendingRow = r;\n    rowIndex = i;\n    break;\n  }\n}\n\nif (!pendingRow) {\n  return [{ json: { _noMatch: true, chatId, text } }];\n}\n\nreturn [{ json: { chatId, text, firstName, pendingRow, rowIndex, hasMatch: true } }];"
+      }
+    },
+    {
+      "id": "commentBranch",
+      "name": "Есть ожидающая запись?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.hasMatch }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "saveComment",
+      "name": "Сохранить комментарий",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        320
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Оценки",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ChatID": "={{ $json.chatId }}",
+            "Comment": "={{ $json.text }}",
+            "Status": "done"
+          },
+          "matchingColumns": [
+            "ChatID"
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "thankComment",
+      "name": "Поблагодарить за отзыв",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        320
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.firstName }}, искренне спасибо, что нашли время поделиться своими впечатлениями 🙏\n\nВаш отзыв передан нашей команде — мы обязательно учтём его, чтобы стать ещё лучше для вас.\n\nБерегите улыбку 😊 До встречи в Ident!\n\nС заботой о вас, ваш Ident 💙",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "191227b1-a9de-47a6-b99b-5d1e06447465"
+    },
+    {
+      "id": "lookupPatient",
+      "name": "Читать Расписание для пациента",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        120
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "enrichPatient",
+      "name": "Обогатить данными пациента",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const cb = $('Обработать callback').first().json;\nconst rows = $('Читать Расписание для пациента').all();\n\nlet fullName = cb.patientKey || '';\nlet phone = '';\n\nfor (const row of rows) {\n  const tgId = String(row.json['TelegramID'] || '').trim();\n  if (tgId && tgId === String(cb.chatId).trim()) {\n    fullName = String(row.json['Имя'] || cb.patientKey || '').trim();\n    phone = String(row.json['Телефон'] || '').trim();\n    break;\n  }\n}\n\nreturn [{ json: { ...cb, fullName, phone } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Вебхук": {
+      "main": [
+        [
+          {
+            "node": "Тип события",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Тип события": {
+      "main": [
+        [
+          {
+            "node": "Обработать callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Обработать сообщение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обработать callback": {
+      "main": [
+        [
+          {
+            "node": "Ответить на callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ответить на callback": {
+      "main": [
+        [
+          {
+            "node": "Отправить ответ на оценку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить ответ на оценку": {
+      "main": [
+        [
+          {
+            "node": "Читать Расписание для пациента",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обработать сообщение": {
+      "main": [
+        [
+          {
+            "node": "Ищем отправить ожидающий отзыв",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ищем отправить ожидающий отзыв": {
+      "main": [
+        [
+          {
+            "node": "Найти ожидающую запись",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найти ожидающую запись": {
+      "main": [
+        [
+          {
+            "node": "Есть ожидающая запись?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Есть ожидающая запись?": {
+      "main": [
+        [
+          {
+            "node": "Сохранить комментарий",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранить комментарий": {
+      "main": [
+        [
+          {
+            "node": "Поблагодарить за отзыв",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать Расписание для пациента": {
+      "main": [
+        [
+          {
+            "node": "Обогатить данными пациента",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обогатить данными пациента": {
+      "main": [
+        [
+          {
+            "node": "Сохранить оценку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "2090f6e0-462a-429d-a6d4-9c92741a24ba",
+  "activeVersionId": "2090f6e0-462a-429d-a6d4-9c92741a24ba",
+  "versionCounter": 7,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T19:36:47.131Z",
+      "createdAt": "2026-06-04T19:36:47.131Z",
+      "role": "workflow:owner",
+      "workflowId": "t2nvqLeVElOIfA6h",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-06-07T18:06:05.439Z",
+    "createdAt": "2026-06-07T18:06:05.439Z",
+    "versionId": "2090f6e0-462a-429d-a6d4-9c92741a24ba",
+    "workflowId": "t2nvqLeVElOIfA6h",
+    "nodes": [
+      {
+        "id": "tgTrigger",
+        "name": "Telegram Вебхук",
+        "type": "n8n-nodes-base.telegramTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "updates": [
+            "message",
+            "callback_query"
+          ],
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "53bcc6a9-37f4-44d9-bc6a-9ee7a308bbb8"
+      },
+      {
+        "id": "routeType",
+        "name": "Тип события",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3,
+        "position": [
+          480,
+          300
+        ],
+        "parameters": {
+          "mode": "rules",
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.callback_query }}",
+                      "operator": {
+                        "type": "object",
+                        "operation": "exists"
+                      }
+                    }
+                  ]
+                },
+                "outputKey": "callback"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.message.text }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "exists"
+                      }
+                    }
+                  ]
+                },
+                "outputKey": "message"
+              }
+            ]
+          },
+          "options": {
+            "fallbackOutput": "none"
+          }
+        }
+      },
+      {
+        "id": "parseCallback",
+        "name": "Обработать callback",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          720,
+          180
+        ],
+        "parameters": {
+          "jsCode": "const cb = $json.callback_query;\nif (!cb) return [];\n\nconst chatId = String(cb.from.id);\nconst data = cb.data || '';\nconst msgId = cb.message ? cb.message.message_id : null;\nconst firstName = cb.from.first_name || 'Пациент';\n\n// Формат callback_data: rate_YYYY-MM-DD_ИМЯ_РЕЙТИНГ\nconst parts = data.split('_');\nconst rating = parseInt(parts[parts.length - 1]);\n\nif (!rating || rating < 1 || rating > 5) return [];\n\n// Извлечь имя доктора из callback_data (2-й элемент — дата)\nconst visitDate = parts[1] || new Date().toISOString().split('T')[0];\nconst patientParts = parts.slice(2, parts.length - 1);\nconst patientKey = patientParts.join(' ');\n\nlet replyText = '';\nlet askComment = false;\n\nif (rating === 5) {\n  replyText = `🌟 ${firstName}, огромное спасибо за вашу оценку!\\n\\nМы очень рады, что визит прошёл именно так, как вы того заслуживаете 😊\\n\\nЗаботиться о вашей улыбке — это наше призвание, и ваши слова вдохновляют всю команду Ident продолжать работу с теплом и вниманием к каждому пациенту.\\n\\nДо встречи на следующем визите! 💙\\n\\nС заботой о вас, ваш Ident 🦷`;\n  askComment = false;\n} else if (rating === 4) {\n  replyText = `💙 ${firstName}, спасибо за вашу оценку!\\n\\nМы рады, что визит в целом прошёл хорошо. Нам важно стать для вас ещё лучше.\\n\\nПожалуйста, напишите — что именно мы могли бы улучшить? Это поможет сделать каждый следующий визит ещё более комфортным для вас 🙏`;\n  askComment = true;\n} else if (rating === 3) {\n  replyText = `${firstName}, спасибо, что нашли время поделиться своим мнением.\\n\\nМы огорчены, что визит не оправдал ваших ожиданий. Каждый пациент заслуживает отличного опыта, и мы хотим разобраться, что пошло не так.\\n\\nПожалуйста, напишите нам — что именно вас расстроило? Мы обязательно учтём это 🙏`;\n  askComment = true;\n} else if (rating === 2) {\n  replyText = `${firstName}, нам очень жаль, что визит не оправдал ваших ожиданий 😔\\n\\nМы серьёзно относимся к каждому отзыву. Расскажите пожалуйста, что именно вас расстроило — качество лечения, сервис, ожидание или что-то другое?\\n\\nВаш ответ поможет нам стать лучше и не допустить подобного впредь. Мы ценим вас как пациента 🙏`;\n  askComment = true;\n} else {\n  replyText = `${firstName}, нам искренне жаль, что ваш визит оказался таким разочаровывающим 😢\\n\\nПожалуйста, расскажите нам подробнее, что произошло? Мы хотим понять ситуацию и обязательно всё исправим.\\n\\nВаше доверие для нас бесценно, и мы сделаем всё возможное, чтобы вернуть его 🙏`;\n  askComment = true;\n}\n\nreturn [{ json: { chatId, rating, firstName, visitDate, patientKey, replyText, askComment, callbackId: cb.id, msgId } }];"
+        }
+      },
+      {
+        "id": "parseMessage",
+        "name": "Обработать сообщение",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          720,
+          420
+        ],
+        "parameters": {
+          "jsCode": "const msg = $json.message;\nif (!msg) return [];\nconst chatId = String(msg.chat.id);\nconst text = msg.text || '';\nconst firstName = msg.from ? (msg.from.first_name || '') : '';\nif (text.startsWith('/')) return []; // Игнорировать команды\nreturn [{ json: { chatId, text, firstName, isComment: true } }];"
+        }
+      },
+      {
+        "id": "answerCallback",
+        "name": "Ответить на callback",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          960,
+          120
+        ],
+        "parameters": {
+          "resource": "callback",
+          "operation": "answerQuery",
+          "queryId": "={{ $json.callbackId }}",
+          "text": "={{ '✅ Оценка ' + $json.rating + ' принята!' }}",
+          "additionalFields": {
+            "showAlert": false
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "a977ec17-fc41-4d18-abb9-11bb21ae7fa0",
+        "continueOnFail": true
+      },
+      {
+        "id": "sendRatingReply",
+        "name": "Отправить ответ на оценку",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1200,
+          120
+        ],
+        "parameters": {
+          "chatId": "={{ $('Обработать callback').first().json.chatId }}",
+          "text": "={{ $('Обработать callback').first().json.replyText }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "ac6d2237-2075-4325-9287-8f50c889b766"
+      },
+      {
+        "id": "saveRating",
+        "name": "Сохранить оценку",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1900,
+          120
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Оценки",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Date": "={{ new Date().toISOString() }}",
+              "VisitDate": "={{ $json.visitDate }}",
+              "PatientName": "={{ $json.fullName }}",
+              "ChatID": "={{ $json.chatId }}",
+              "Rating": "={{ $json.rating }}",
+              "Comment": "",
+              "Status": "={{ $json.askComment ? 'pending_comment' : 'done' }}",
+              "Phone": "={{ $json.phone }}"
+            }
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      },
+      {
+        "id": "readPending",
+        "name": "Ищем отправить ожидающий отзыв",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          960,
+          420
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Оценки",
+            "mode": "name"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      },
+      {
+        "id": "matchComment",
+        "name": "Найти ожидающую запись",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          420
+        ],
+        "parameters": {
+          "jsCode": "const { chatId, text, firstName } = $('Обработать сообщение').first().json;\n\nlet pendingRow = null;\nlet rowIndex = -1;\nconst rows = $('Ищем отправить ожидающий отзыв').all();\n\nfor (let i = 0; i < rows.length; i++) {\n  const r = rows[i].json;\n  if (String(r.ChatID) === String(chatId) && r.Status === 'pending_comment') {\n    pendingRow = r;\n    rowIndex = i;\n    break;\n  }\n}\n\nif (!pendingRow) {\n  return [{ json: { _noMatch: true, chatId, text } }];\n}\n\nreturn [{ json: { chatId, text, firstName, pendingRow, rowIndex, hasMatch: true } }];"
+        }
+      },
+      {
+        "id": "commentBranch",
+        "name": "Есть ожидающая запись?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          1440,
+          420
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {},
+            "conditions": [
+              {
+                "id": "c1",
+                "leftValue": "={{ $json.hasMatch }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "saveComment",
+        "name": "Сохранить комментарий",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1680,
+          320
+        ],
+        "parameters": {
+          "operation": "update",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Оценки",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "ChatID": "={{ $json.chatId }}",
+              "Comment": "={{ $json.text }}",
+              "Status": "done"
+            },
+            "matchingColumns": [
+              "ChatID"
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      },
+      {
+        "id": "thankComment",
+        "name": "Поблагодарить за отзыв",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1920,
+          320
+        ],
+        "parameters": {
+          "chatId": "={{ $json.chatId }}",
+          "text": "={{ $json.firstName }}, искренне спасибо, что нашли время поделиться своими впечатлениями 🙏\n\nВаш отзыв передан нашей команде — мы обязательно учтём его, чтобы стать ещё лучше для вас.\n\nБерегите улыбку 😊 До встречи в Ident!\n\nС заботой о вас, ваш Ident 💙",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "191227b1-a9de-47a6-b99b-5d1e06447465"
+      },
+      {
+        "id": "lookupPatient",
+        "name": "Читать Расписание для пациента",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1440,
+          120
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Расписание",
+            "mode": "name"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        },
+        "continueOnFail": true
+      },
+      {
+        "id": "enrichPatient",
+        "name": "Обогатить данными пациента",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1660,
+          120
+        ],
+        "parameters": {
+          "jsCode": "const cb = $('Обработать callback').first().json;\nconst rows = $('Читать Расписание для пациента').all();\n\nlet fullName = cb.patientKey || '';\nlet phone = '';\n\nfor (const row of rows) {\n  const tgId = String(row.json['TelegramID'] || '').trim();\n  if (tgId && tgId === String(cb.chatId).trim()) {\n    fullName = String(row.json['Имя'] || cb.patientKey || '').trim();\n    phone = String(row.json['Телефон'] || '').trim();\n    break;\n  }\n}\n\nreturn [{ json: { ...cb, fullName, phone } }];"
+        }
+      }
+    ],
+    "connections": {
+      "Telegram Вебхук": {
+        "main": [
+          [
+            {
+              "node": "Тип события",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Тип события": {
+        "main": [
+          [
+            {
+              "node": "Обработать callback",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Обработать сообщение",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Обработать callback": {
+        "main": [
+          [
+            {
+              "node": "Ответить на callback",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ответить на callback": {
+        "main": [
+          [
+            {
+              "node": "Отправить ответ на оценку",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Отправить ответ на оценку": {
+        "main": [
+          [
+            {
+              "node": "Читать Расписание для пациента",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Обработать сообщение": {
+        "main": [
+          [
+            {
+              "node": "Ищем отправить ожидающий отзыв",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ищем отправить ожидающий отзыв": {
+        "main": [
+          [
+            {
+              "node": "Найти ожидающую запись",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Найти ожидающую запись": {
+        "main": [
+          [
+            {
+              "node": "Есть ожидающая запись?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Есть ожидающая запись?": {
+        "main": [
+          [
+            {
+              "node": "Сохранить комментарий",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Сохранить комментарий": {
+        "main": [
+          [
+            {
+              "node": "Поблагодарить за отзыв",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Читать Расписание для пациента": {
+        "main": [
+          [
+            {
+              "node": "Обогатить данными пациента",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Обогатить данными пациента": {
+        "main": [
+          [
+            {
+              "node": "Сохранить оценку",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "Christoph Makiavelli",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-06-07T18:06:05.953Z",
+        "id": 50,
+        "workflowId": "t2nvqLeVElOIfA6h",
+        "versionId": "2090f6e0-462a-429d-a6d4-9c92741a24ba",
+        "event": "activated",
+        "userId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      },
+      {
+        "createdAt": "2026-06-07T18:06:05.728Z",
+        "id": 49,
+        "workflowId": "t2nvqLeVElOIfA6h",
+        "versionId": "2090f6e0-462a-429d-a6d4-9c92741a24ba",
+        "event": "deactivated",
+        "userId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    ]
+  }
+}

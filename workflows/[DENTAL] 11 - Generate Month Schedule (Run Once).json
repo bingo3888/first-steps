@@ -1,0 +1,385 @@
+{
+  "updatedAt": "2026-06-04T19:54:00.795Z",
+  "createdAt": "2026-06-04T19:53:53.931Z",
+  "id": "CDpbwa0wbONAYfbk",
+  "name": "[DENTAL] 11 - Generate Month Schedule (Run Once)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "wh1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "path": "dental-generate-schedule",
+        "responseMode": "lastNode",
+        "responseData": "allEntries"
+      },
+      "webhookId": "d58891f9-a532-49cf-b958-edbc64b6b1f2"
+    },
+    {
+      "id": "createSheet",
+      "name": "Создать Расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "Расписание",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "createReg",
+      "name": "Создать Регистрация",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        460
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "Регистрация",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "genData",
+      "name": "Генерация данных",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const YOUR_TG_ID = '5236236843';\n\nconst doctors = [\n  'д-р Кайряк',\n  'д-р Караманов',\n  'д-р Златанова',\n  'д-р Друмева'\n];\n\nconst procedures = [\n  'Профессиональная гигиена',\n  'Пломба реставрация',\n  'Имплант установка',\n  'Коронка фикс',\n  'Удаление зуба',\n  'Отбеливание',\n  'Ортодонт осмотр',\n  'Консультация',\n  'Хирургия'\n];\n\nconst patients = [\n  {name: 'Галина Пенева', phone: '+359888100001'},\n  {name: 'Анатолий Кастюк', phone: '+359888100002'},\n  {name: 'Саулиус Галдикас', phone: '+359888100003'},\n  {name: 'Марина Дмитракова', phone: '+359888100004'},\n  {name: 'Иван Новичков', phone: '+359888100005'},\n  {name: 'Ивелина Иванова', phone: '+359888100006'},\n  {name: 'Тимур Коваленко', phone: '+359888100007'},\n  {name: 'Десислава Кръстева', phone: '+359888100008'},\n  {name: 'Виктория Янкевич', phone: '+359888100009'},\n  {name: 'Алексей Гуков', phone: '+359888100010'},\n  {name: 'Светлана Бойчева', phone: '+359888100011'},\n  {name: 'Георги Стоянов', phone: '+359888100012'},\n  {name: 'Кристофор Савов', phone: '+359888100013'},\n  {name: 'Дилян Попов', phone: '+359888100014'},\n  {name: 'Ирина Маркова', phone: '+359888100015'},\n  {name: 'Ольга Шуб', phone: '+359888100016'},\n  {name: 'Феликс Савин', phone: '+359888100017'},\n  {name: 'Милена Богданова', phone: '+359888100018'},\n  {name: 'Павел Новичков', phone: '+359888100019'},\n  {name: 'Татьяна Тануркова', phone: '+359888100020'}\n];\n\nconst times = ['09:00','09:30','10:00','10:30','11:00','11:30','12:00','13:00','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30'];\n\nconst rows = [];\nconst now = new Date();\n\n// Добавим несколько вчерашних записей для теста пост-визита\nconst yesterday = new Date(now.getTime() - 24*60*60*1000);\nconst yDate = yesterday.toISOString().split('T')[0];\nconst postVisitTest = new Date(now.getTime() - 3*60*60*1000);\nconst pvH = String(postVisitTest.getHours()).padStart(2,'0');\nconst pvM = String(postVisitTest.getMinutes()).padStart(2,'0');\n\n// Запись для теста пост-визита (3ч назад)\nconst todayDate = now.toISOString().split('T')[0];\nrows.push({'Дата': todayDate, 'Время': `${pvH}:${pvM}`, 'Имя': 'Галина Пенева', 'Телефон': '+359888100001', 'Доктор': 'д-р Кайряк', 'Процедура': 'Профессиональная гигиена', 'Кабинет': 'Кабинет 1', 'TelegramID': YOUR_TG_ID});\n\n// Запись для теста 2ч напоминания\nconst twoHoursLater = new Date(now.getTime() + 2*60*60*1000);\nconst t2H = String(twoHoursLater.getHours()).padStart(2,'0');\nconst t2M = String(twoHoursLater.getMinutes()).padStart(2,'0');\nrows.push({'Дата': todayDate, 'Время': `${t2H}:${t2M}`, 'Имя': 'Анатолий Кастюк', 'Телефон': '+359888100002', 'Доктор': 'д-р Златанова', 'Процедура': 'Имплант установка', 'Кабинет': 'Кабинет 2', 'TelegramID': YOUR_TG_ID});\n\n// 30 дней вперед\nfor (let d = 0; d < 31; d++) {\n  const date = new Date(now);\n  date.setDate(date.getDate() + d);\n  if (date.getDay() === 0) continue; // воскресенье\n  const dateStr = date.toISOString().split('T')[0];\n  const numAppts = 6 + (d % 3);\n  for (let i = 0; i < numAppts; i++) {\n    const p = patients[(i + d * 3) % patients.length];\n    const doc = doctors[(i + d) % doctors.length];\n    const proc = procedures[(i + d * 2) % procedures.length];\n    const time = times[(i * 2 + d) % times.length];\n    const cab = (i % 2) + 1;\n    // Добавляем 24ч напоминание для завтрашнего дня (d=1)\n    if (d === 1 && i === 0) {\n      const t24 = new Date(now.getTime() + 24*60*60*1000);\n      const h24 = String(t24.getHours()).padStart(2,'0');\n      const m24 = String(t24.getMinutes()).padStart(2,'0');\n      rows.push({'Дата': dateStr, 'Время': `${h24}:${m24}`, 'Имя': 'Тест 24ч Напоминание', 'Телефон': '+359888199999', 'Доктор': 'д-р Кайряк', 'Процедура': 'Консультация', 'Кабинет': 'Кабинет 1', 'TelegramID': YOUR_TG_ID});\n    }\n    rows.push({'Дата': dateStr, 'Время': time, 'Имя': p.name, 'Телефон': p.phone, 'Доктор': doc, 'Процедура': proc, 'Кабинет': `Кабинет ${cab}`, 'TelegramID': YOUR_TG_ID});\n  }\n}\nreturn rows.map(r => ({json: r}));"
+      }
+    },
+    {
+      "id": "writeSchedule",
+      "name": "Записать в Расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Создать Расписание",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Создать Регистрация",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать Расписание": {
+      "main": [
+        [
+          {
+            "node": "Генерация данных",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Генерация данных": {
+      "main": [
+        [
+          {
+            "node": "Записать в Расписание",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "91236d55-cb64-44eb-8a9f-3c5d29d88c16",
+  "activeVersionId": "91236d55-cb64-44eb-8a9f-3c5d29d88c16",
+  "versionCounter": 1,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T19:53:53.932Z",
+      "createdAt": "2026-06-04T19:53:53.932Z",
+      "role": "workflow:owner",
+      "workflowId": "CDpbwa0wbONAYfbk",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-06-04T19:53:53.933Z",
+    "createdAt": "2026-06-04T19:53:53.933Z",
+    "versionId": "91236d55-cb64-44eb-8a9f-3c5d29d88c16",
+    "workflowId": "CDpbwa0wbONAYfbk",
+    "nodes": [
+      {
+        "id": "wh1",
+        "name": "Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "path": "dental-generate-schedule",
+          "responseMode": "lastNode",
+          "responseData": "allEntries"
+        },
+        "webhookId": "d58891f9-a532-49cf-b958-edbc64b6b1f2"
+      },
+      {
+        "id": "createSheet",
+        "name": "Создать Расписание",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          460,
+          300
+        ],
+        "parameters": {
+          "resource": "sheet",
+          "operation": "create",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "title": "Расписание",
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        },
+        "continueOnFail": true
+      },
+      {
+        "id": "createReg",
+        "name": "Создать Регистрация",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          460,
+          460
+        ],
+        "parameters": {
+          "resource": "sheet",
+          "operation": "create",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "title": "Регистрация",
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        },
+        "continueOnFail": true
+      },
+      {
+        "id": "genData",
+        "name": "Генерация данных",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          700,
+          300
+        ],
+        "parameters": {
+          "jsCode": "const YOUR_TG_ID = '5236236843';\n\nconst doctors = [\n  'д-р Кайряк',\n  'д-р Караманов',\n  'д-р Златанова',\n  'д-р Друмева'\n];\n\nconst procedures = [\n  'Профессиональная гигиена',\n  'Пломба реставрация',\n  'Имплант установка',\n  'Коронка фикс',\n  'Удаление зуба',\n  'Отбеливание',\n  'Ортодонт осмотр',\n  'Консультация',\n  'Хирургия'\n];\n\nconst patients = [\n  {name: 'Галина Пенева', phone: '+359888100001'},\n  {name: 'Анатолий Кастюк', phone: '+359888100002'},\n  {name: 'Саулиус Галдикас', phone: '+359888100003'},\n  {name: 'Марина Дмитракова', phone: '+359888100004'},\n  {name: 'Иван Новичков', phone: '+359888100005'},\n  {name: 'Ивелина Иванова', phone: '+359888100006'},\n  {name: 'Тимур Коваленко', phone: '+359888100007'},\n  {name: 'Десислава Кръстева', phone: '+359888100008'},\n  {name: 'Виктория Янкевич', phone: '+359888100009'},\n  {name: 'Алексей Гуков', phone: '+359888100010'},\n  {name: 'Светлана Бойчева', phone: '+359888100011'},\n  {name: 'Георги Стоянов', phone: '+359888100012'},\n  {name: 'Кристофор Савов', phone: '+359888100013'},\n  {name: 'Дилян Попов', phone: '+359888100014'},\n  {name: 'Ирина Маркова', phone: '+359888100015'},\n  {name: 'Ольга Шуб', phone: '+359888100016'},\n  {name: 'Феликс Савин', phone: '+359888100017'},\n  {name: 'Милена Богданова', phone: '+359888100018'},\n  {name: 'Павел Новичков', phone: '+359888100019'},\n  {name: 'Татьяна Тануркова', phone: '+359888100020'}\n];\n\nconst times = ['09:00','09:30','10:00','10:30','11:00','11:30','12:00','13:00','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30'];\n\nconst rows = [];\nconst now = new Date();\n\n// Добавим несколько вчерашних записей для теста пост-визита\nconst yesterday = new Date(now.getTime() - 24*60*60*1000);\nconst yDate = yesterday.toISOString().split('T')[0];\nconst postVisitTest = new Date(now.getTime() - 3*60*60*1000);\nconst pvH = String(postVisitTest.getHours()).padStart(2,'0');\nconst pvM = String(postVisitTest.getMinutes()).padStart(2,'0');\n\n// Запись для теста пост-визита (3ч назад)\nconst todayDate = now.toISOString().split('T')[0];\nrows.push({'Дата': todayDate, 'Время': `${pvH}:${pvM}`, 'Имя': 'Галина Пенева', 'Телефон': '+359888100001', 'Доктор': 'д-р Кайряк', 'Процедура': 'Профессиональная гигиена', 'Кабинет': 'Кабинет 1', 'TelegramID': YOUR_TG_ID});\n\n// Запись для теста 2ч напоминания\nconst twoHoursLater = new Date(now.getTime() + 2*60*60*1000);\nconst t2H = String(twoHoursLater.getHours()).padStart(2,'0');\nconst t2M = String(twoHoursLater.getMinutes()).padStart(2,'0');\nrows.push({'Дата': todayDate, 'Время': `${t2H}:${t2M}`, 'Имя': 'Анатолий Кастюк', 'Телефон': '+359888100002', 'Доктор': 'д-р Златанова', 'Процедура': 'Имплант установка', 'Кабинет': 'Кабинет 2', 'TelegramID': YOUR_TG_ID});\n\n// 30 дней вперед\nfor (let d = 0; d < 31; d++) {\n  const date = new Date(now);\n  date.setDate(date.getDate() + d);\n  if (date.getDay() === 0) continue; // воскресенье\n  const dateStr = date.toISOString().split('T')[0];\n  const numAppts = 6 + (d % 3);\n  for (let i = 0; i < numAppts; i++) {\n    const p = patients[(i + d * 3) % patients.length];\n    const doc = doctors[(i + d) % doctors.length];\n    const proc = procedures[(i + d * 2) % procedures.length];\n    const time = times[(i * 2 + d) % times.length];\n    const cab = (i % 2) + 1;\n    // Добавляем 24ч напоминание для завтрашнего дня (d=1)\n    if (d === 1 && i === 0) {\n      const t24 = new Date(now.getTime() + 24*60*60*1000);\n      const h24 = String(t24.getHours()).padStart(2,'0');\n      const m24 = String(t24.getMinutes()).padStart(2,'0');\n      rows.push({'Дата': dateStr, 'Время': `${h24}:${m24}`, 'Имя': 'Тест 24ч Напоминание', 'Телефон': '+359888199999', 'Доктор': 'д-р Кайряк', 'Процедура': 'Консультация', 'Кабинет': 'Кабинет 1', 'TelegramID': YOUR_TG_ID});\n    }\n    rows.push({'Дата': dateStr, 'Время': time, 'Имя': p.name, 'Телефон': p.phone, 'Доктор': doc, 'Процедура': proc, 'Кабинет': `Кабинет ${cab}`, 'TelegramID': YOUR_TG_ID});\n  }\n}\nreturn rows.map(r => ({json: r}));"
+        }
+      },
+      {
+        "id": "writeSchedule",
+        "name": "Записать в Расписание",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          960,
+          300
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Расписание",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "autoMapInputData",
+            "value": {}
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Создать Расписание",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Создать Регистрация",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Создать Расписание": {
+        "main": [
+          [
+            {
+              "node": "Генерация данных",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Генерация данных": {
+        "main": [
+          [
+            {
+              "node": "Записать в Расписание",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "Christoph Makiavelli",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-06-04T19:54:01.178Z",
+        "id": 17,
+        "workflowId": "CDpbwa0wbONAYfbk",
+        "versionId": "91236d55-cb64-44eb-8a9f-3c5d29d88c16",
+        "event": "activated",
+        "userId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    ]
+  }
+}

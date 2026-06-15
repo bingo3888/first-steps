@@ -1,0 +1,450 @@
+{
+  "updatedAt": "2026-06-11T06:48:24.000Z",
+  "createdAt": "2026-06-04T19:38:18.607Z",
+  "id": "qXt6gezs030Nb9Mb",
+  "name": "[DENTAL] 09 - Setup Test Data (Run Once)",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "testDataToday",
+      "name": "Тестовые данные Сегодня",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Генерируем тестовые данные относительно текущего времени\nconst now = new Date();\n\n// Создаём время для пост-визита (3 часа назад)\nconst postVisit = new Date(now.getTime() - 3 * 60 * 60 * 1000);\nconst pvH = String(postVisit.getHours()).padStart(2,'0');\nconst pvM = String(postVisit.getMinutes()).padStart(2,'0');\n\n// Создаём время для 2ч напоминания (+2 часа)\nconst reminder2h = new Date(now.getTime() + 2 * 60 * 60 * 1000);\nconst r2H = String(reminder2h.getHours()).padStart(2,'0');\nconst r2M = String(reminder2h.getMinutes()).padStart(2,'0');\n\n// Создаём ещё 2 пациента для пост-визита\nconst postVisit2 = new Date(now.getTime() - 2.5 * 60 * 60 * 1000);\nconst pv2H = String(postVisit2.getHours()).padStart(2,'0');\nconst pv2M = String(postVisit2.getMinutes()).padStart(2,'0');\n\nreturn [\n  { json: { 'Время': `${pvH}:${pvM}`, 'Имя': 'Галина Пенева', 'Телефон': '+359888123456', 'Доктор': 'д-р Кайряк', 'Процедура': 'Профессиональная гигиена + пломба', 'Кабинет': 'Кабинет 1', 'TelegramID': '5236236843' } },\n  { json: { 'Время': `${pv2H}:${pv2M}`, 'Имя': 'Анатолий Кастюк', 'Телефон': '+359888234567', 'Доктор': 'д-р Златанова', 'Процедура': 'Имплант установка 21 22', 'Кабинет': 'Кабинет 2', 'TelegramID': '5236236843' } },\n  { json: { 'Время': `${r2H}:${r2M}`, 'Имя': 'Саулиус Галдикас', 'Телефон': '+359888345678', 'Доктор': 'д-р Караманов', 'Процедура': 'Фикс постоянные короны имплант', 'Кабинет': 'Кабинет 1', 'TelegramID': '5236236843' } },\n  { json: { 'Время': '14:00', 'Имя': 'Марина Дмитракова', 'Телефон': '+359888456789', 'Доктор': 'д-р Друмева', 'Процедура': 'Отбеливание', 'Кабинет': 'Кабинет 2', 'TelegramID': '5236236843' } },\n  { json: { 'Время': '15:30', 'Имя': 'Иван Новичков', 'Телефон': '+359888567890', 'Доктор': 'д-р Караманов', 'Процедура': 'Ортодонтический осмотр', 'Кабинет': 'Кабинет 1', 'TelegramID': '5236236843' } }\n];"
+      }
+    },
+    {
+      "id": "writeSheetsToday",
+      "name": "Записать в Сегодня",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Сегодня",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "headerRow": true
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "testDataTomorrow",
+      "name": "Тестовые данные Завтра",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\n// Пациенты на завтра — напоминание за 24ч\nconst h24 = new Date(now.getTime() + 24 * 60 * 60 * 1000);\nconst rH = String(h24.getHours()).padStart(2,'0');\nconst rM = String(h24.getMinutes()).padStart(2,'0');\nconst h24b = new Date(now.getTime() + 24.5 * 60 * 60 * 1000);\nconst rH2 = String(h24b.getHours()).padStart(2,'0');\nconst rM2 = String(h24b.getMinutes()).padStart(2,'0');\nreturn [\n  { json: { 'Время': `${rH}:${rM}`, 'Имя': 'Тестовый Пациент 24ч', 'Телефон': '+359888111222', 'Доктор': 'д-р Кайряк', 'Процедура': 'Пломба реставрация', 'Кабинет': 'Кабинет 2', 'TelegramID': '5236236843' } },\n  { json: { 'Время': `${rH2}:${rM2}`, 'Имя': 'Дилян Попов', 'Телефон': '+359888333444', 'Доктор': 'д-р Златанова', 'Процедура': 'Удаление зуба', 'Кабинет': 'Кабинет 1', 'TelegramID': '5236236843' } }\n];"
+      }
+    },
+    {
+      "id": "writeTomorrow",
+      "name": "Записать в Завтра",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        420
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Завтра",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "initRatings",
+      "name": "Инициализация Оценки",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        600
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Оценки",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "=== ЗАГОЛОВОК ===",
+            "VisitDate": "VisitDate",
+            "PatientName": "PatientName",
+            "ChatID": "ChatID",
+            "Rating": "Rating",
+            "Comment": "Comment",
+            "Status": "Status"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "initMsgLog",
+      "name": "Инициализация MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        740
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "VisitDate": "=== ЗАГОЛОВОК ===",
+            "PatientName": "PatientName",
+            "ProcedureCategory": "ProcedureCategory",
+            "Phone": "Phone",
+            "Doctor": "Doctor",
+            "SentAt": "SentAt",
+            "Channel": "Channel",
+            "DeliveryStatus": "DeliveryStatus",
+            "MessageType": "MessageType",
+            "MessageID": "MessageID"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "wh1",
+      "name": "Webhook Setup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "path": "dental-setup-test-data",
+        "responseMode": "lastNode",
+        "responseData": "allEntries"
+      },
+      "webhookId": "03d385f6-2ed8-48f7-aea8-a9c5d8ebab28"
+    },
+    {
+      "id": "createZavtra",
+      "name": "Создать лист Завтра",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        420
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "Завтра",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "createOtsenki",
+      "name": "Создать лист Оценки",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        600
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "Оценки",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "createMsgLog",
+      "name": "Создать MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        760
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "MessageLog",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "id": "createSeg",
+      "name": "Создать Сегодня",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        200
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "title": "Сегодня",
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Тестовые данные Сегодня": {
+      "main": [
+        [
+          {
+            "node": "Записать в Сегодня",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Тестовые данные Завтра": {
+      "main": [
+        [
+          {
+            "node": "Записать в Завтра",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Setup": {
+      "main": [
+        [
+          {
+            "node": "Создать лист Завтра",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Создать лист Оценки",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Создать Сегодня",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Создать MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать лист Завтра": {
+      "main": [
+        [
+          {
+            "node": "Тестовые данные Завтра",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать лист Оценки": {
+      "main": [
+        [
+          {
+            "node": "Инициализация Оценки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать Сегодня": {
+      "main": [
+        [
+          {
+            "node": "Тестовые данные Сегодня",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создать MessageLog": {
+      "main": [
+        [
+          {
+            "node": "Инициализация MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "07a6ee0d-16a0-464b-87d6-01612371350c",
+  "activeVersionId": null,
+  "versionCounter": 5,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T19:38:18.609Z",
+      "createdAt": "2026-06-04T19:38:18.609Z",
+      "role": "workflow:owner",
+      "workflowId": "qXt6gezs030Nb9Mb",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

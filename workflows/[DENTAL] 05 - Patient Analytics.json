@@ -1,0 +1,533 @@
+{
+  "updatedAt": "2026-06-11T06:45:55.000Z",
+  "createdAt": "2026-06-03T16:53:00.049Z",
+  "id": "bY0hkCkoQPjEejIc",
+  "name": "[DENTAL] 05 - Patient Analytics",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "n1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "n2",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg1",
+              "name": "scheduleSpreadsheetId",
+              "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+              "type": "string"
+            },
+            {
+              "id": "cfg2",
+              "name": "analyticsSpreadsheetId",
+              "value": "1BRhDj5OxcVsXhFpBpXX9xdXvDnGkeSAlWgNBaAUOdno",
+              "type": "string"
+            },
+            {
+              "id": "cfg3",
+              "name": "scheduleSheetNames",
+              "value": "График 2026",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n3",
+      "name": "Set Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Set Config').first().json;\nconst scheduleId = cfg.scheduleSpreadsheetId;\nconst analyticsId = cfg.analyticsSpreadsheetId;\n\nconst inputData = $input.first().json;\nif (!inputData.sheets) {\n  throw new Error('Get Sheet List не вернул sheets. Привяжите GoogleSheetsClinic к ноде \"Get Sheet List\". Ответ API: ' + JSON.stringify(inputData).substring(0, 200));\n}\n\nconst allSheets = inputData.sheets.map(s => s.properties.title);\n\n// Исключаем не-расписание вкладки\n// Добавьте в excludeNames любые дополнительные вкладки для исключения\nconst excludeNames = new Set([\n  'MessageLog', 'ErrorLog', 'Templates', 'Config',\n  'PatientStats', 'LowEngagement', 'ProcedureStats',\n  'Пациенти', 'Patients', 'Sheet1'\n]);\n\nconst scheduleSheets = allSheets.filter(n => !excludeNames.has(n));\n\nif (!scheduleSheets.length) {\n  throw new Error('Не нашло вкладок для анализа. Все вкладки: [' + allSheets.join(', ') + ']');\n}\n\nconst ranges = scheduleSheets.map(n => 'ranges=' + encodeURIComponent(n + '!A1:Z500')).join('&');\nconst batchUrl = 'https://sheets.googleapis.com/v4/spreadsheets/' + scheduleId + '/values:batchGet?' + ranges;\n\nreturn [{json: {batchUrl, scheduleSheets, scheduleId, analyticsId, allSheets}}];"
+      },
+      "id": "n5",
+      "name": "Build BatchGet URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.batchUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n6",
+      "name": "Read All Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst valueRanges = response.valueRanges || [];\nconst appointments = [];\nfor (const vr of valueRanges) {\n  const sheetName = (vr.range || '').split('!')[0].replace(/'/g, '');\n  const values = vr.values || [];\n  const dateRow = values[1] || [];\n  const cabinetRow = values[2] || [];\n  const doctorRow = values[3] || [];\n  const columnMap = {};\n  let lastDateStr = '';\n  let lastFullDate = '';\n  for (let c = 1; c < dateRow.length; c++) {\n    const cell = (dateRow[c] || '').toString().trim();\n    if (cell) {\n      lastFullDate = cell;\n      const m = cell.match(/(\\d{2}\\.\\d{2})/);\n      lastDateStr = m ? m[1] : cell;\n    }\n    if (lastDateStr) {\n      const cab = (cabinetRow[c] || '').toString().trim();\n      const doc = (doctorRow[c] || '').toString().trim();\n      columnMap[c] = {\n        dateStr: lastDateStr,\n        fullDate: lastFullDate,\n        cabinet: cab || (columnMap[c-1] ? columnMap[c-1].cabinet : ''),\n        doctor: doc || (columnMap[c-1] ? columnMap[c-1].doctor : '')\n      };\n    }\n  }\n  const yearMatch = sheetName.match(/(\\d{4})/);\n  const year = yearMatch ? yearMatch[1] : new Date().getFullYear().toString();\n  for (let r = 4; r < values.length; r++) {\n    const row = values[r] || [];\n    const timeCell = (row[0] || '').toString().trim();\n    if (!timeCell.match(/^\\d{1,2}:\\d{2}$/)) continue;\n    for (let c = 1; c < row.length; c++) {\n      const cellText = (row[c] || '').toString().trim();\n      if (!cellText || cellText.match(/^[.\\s]+$/) || !columnMap[c]) continue;\n      const {dateStr, doctor, cabinet} = columnMap[c];\n      if (!dateStr) continue;\n      appointments.push({time: timeCell, rawCellText: cellText, doctor, cabinet, dateStr, year, sheetName});\n    }\n  }\n}\nif (!appointments.length) return [{json: {_empty: true, message: 'No appointments found'}}];\nreturn appointments.map(a => ({json: a}));"
+      },
+      "id": "n7",
+      "name": "Parse All Appointments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const appointments = $input.all().map(i => i.json).filter(a => !a._empty);\nconst configData = $('Set Config').first().json;\nconst today = new Date();\nfunction extractName(raw) { return raw.split(/[\\n,]/)[0].trim().substring(0, 60); }\nconst patientMap = {};\nfor (const apt of appointments) {\n  const name = extractName(apt.rawCellText);\n  if (!name || name.length < 3) continue;\n  if (!patientMap[name]) patientMap[name] = {patientName: name, totalVisits: 0, dates: [], doctors: new Set(), procedures: []};\n  patientMap[name].totalVisits++;\n  patientMap[name].dates.push(apt.dateStr + '.' + apt.year);\n  if (apt.doctor) patientMap[name].doctors.add(apt.doctor);\n  patientMap[name].procedures.push(apt.rawCellText.substring(0, 40));\n}\nconst patientStats = Object.values(patientMap).map(p => {\n  const sorted = p.dates.sort();\n  const lastVisit = sorted[sorted.length - 1] || '';\n  const firstVisit = sorted[0] || '';\n  let daysSince = null;\n  const m = lastVisit.match(/(\\d{2})\\.(\\d{2})\\.(\\d{4})/);\n  if (m) { const d = new Date(parseInt(m[3]), parseInt(m[2])-1, parseInt(m[1])); daysSince = Math.floor((today - d) / 86400000); }\n  return {patientName: p.patientName, totalVisits: p.totalVisits, firstVisit, lastVisit, daysSinceLastVisit: daysSince, doctors: [...p.doctors].join(', '), sampleProcedures: p.procedures.slice(0,3).join(' | ')};\n}).sort((a, b) => b.totalVisits - a.totalVisits);\nconst lowEngagement = patientStats.filter(p => p.daysSinceLastVisit !== null && p.daysSinceLastVisit >= 50).sort((a, b) => b.daysSinceLastVisit - a.daysSinceLastVisit);\nconst procCount = {};\nfor (const apt of appointments) {\n  const t = apt.rawCellText.toLowerCase();\n  let cat = 'Друго';\n  if (/почист|хиги|скейл/.test(t)) cat = 'Почистване';\n  else if (/ваден|екстракц|махан/.test(t)) cat = 'Вадене на зъб';\n  else if (/имплант/.test(t)) cat = 'Имплант';\n  else if (/пломб|лечен/.test(t)) cat = 'Лечение (пломба)';\n  else if (/корон|мост|фасет|протез/.test(t)) cat = 'Протетика';\n  else if (/преглед|консулт|контрол/.test(t)) cat = 'Преглед';\n  else if (/брекет|ретейнер|ортодонт/.test(t)) cat = 'Ортодонция';\n  else if (/хирург|резекц/.test(t)) cat = 'Хирургия';\n  procCount[cat] = (procCount[cat] || 0) + 1;\n}\nconst procedureStats = Object.entries(procCount).map(([procedure, count]) => ({procedure, count})).sort((a, b) => b.count - a.count);\nreturn [{json: {patientStats, lowEngagement, procedureStats, analyticsSpreadsheetId: configData.analyticsSpreadsheetId, generatedAt: today.toISOString(), totalAppointments: appointments.length}}];"
+      },
+      "id": "n8",
+      "name": "Compute Statistics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const {patientStats, lowEngagement, procedureStats, analyticsSpreadsheetId, generatedAt, totalAppointments} = $input.first().json;\nconst psHeaders = ['Пациент', 'Брой визити', 'Първи визит', 'Последен визит', 'Дни без визит', 'Лекари', 'Примерни процедури'];\nconst psRows = patientStats.map(p => [p.patientName, p.totalVisits, p.firstVisit, p.lastVisit, p.daysSinceLastVisit != null ? p.daysSinceLastVisit : '', p.doctors, p.sampleProcedures]);\nconst leHeaders = ['Пациент', 'Последен визит', 'Дни без визит', 'Всичко визити', 'Лекари'];\nconst leRows = lowEngagement.map(p => [p.patientName, p.lastVisit, p.daysSinceLastVisit, p.totalVisits, p.doctors]);\nconst prHeaders = ['Процедура', 'Брой'];\nconst prRows = procedureStats.map(p => [p.procedure, p.count]);\nconst genDate = new Date(generatedAt).toLocaleDateString('bg-BG');\nreturn [{json: {analyticsSpreadsheetId, patientStatsValues: [psHeaders, ...psRows], lowEngagementValues: [leHeaders, ...leRows], procedureStatsValues: [prHeaders, ...prRows], summary: 'Анализ от ' + genDate + ' | Записи: ' + totalAppointments + ' | Пациенти: ' + patientStats.length + ' | Без визит 6м+: ' + lowEngagement.length}}];"
+      },
+      "id": "n9",
+      "name": "Prepare Write Payloads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/PatientStats!A1:Z10000:clear' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n10",
+      "name": "Clear PatientStats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/PatientStats!A1?valueInputOption=RAW' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "options": {}
+      },
+      "id": "n11",
+      "name": "Write PatientStats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1984,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/LowEngagement!A1:Z10000:clear' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n12",
+      "name": "Clear LowEngagement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2208,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/LowEngagement!A1?valueInputOption=RAW' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "options": {}
+      },
+      "id": "n13",
+      "name": "Write LowEngagement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2432,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/ProcedureStats!A1:Z10000:clear' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n14",
+      "name": "Clear ProcedureStats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Prepare Write Payloads').first().json.analyticsSpreadsheetId + '/values/ProcedureStats!A1?valueInputOption=RAW' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "options": {}
+      },
+      "id": "n15",
+      "name": "Write ProcedureStats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2864,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "result",
+              "value": "={{ $('Prepare Write Payloads').first().json.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "status",
+              "value": "completed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n16",
+      "name": "Done",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3088,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $json.scheduleSpreadsheetId + '?fields=sheets.properties.title' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n4",
+      "name": "Get Sheet List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ImTph0orL94niE51",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build BatchGet URL": {
+      "main": [
+        [
+          {
+            "node": "Read All Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Sheets": {
+      "main": [
+        [
+          {
+            "node": "Parse All Appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse All Appointments": {
+      "main": [
+        [
+          {
+            "node": "Compute Statistics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Statistics": {
+      "main": [
+        [
+          {
+            "node": "Prepare Write Payloads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Write Payloads": {
+      "main": [
+        [
+          {
+            "node": "Clear PatientStats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear PatientStats": {
+      "main": [
+        [
+          {
+            "node": "Write PatientStats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write PatientStats": {
+      "main": [
+        [
+          {
+            "node": "Clear LowEngagement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear LowEngagement": {
+      "main": [
+        [
+          {
+            "node": "Write LowEngagement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write LowEngagement": {
+      "main": [
+        [
+          {
+            "node": "Clear ProcedureStats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear ProcedureStats": {
+      "main": [
+        [
+          {
+            "node": "Write ProcedureStats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write ProcedureStats": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config": {
+      "main": [
+        [
+          {
+            "node": "Get Sheet List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sheet List": {
+      "main": [
+        [
+          {
+            "node": "Build BatchGet URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "binaryMode": "separate"
+  },
+  "staticData": {
+    "node:Schedule Trigger": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "661359bb-fac4-4ec6-bf8b-7dd9b01db4d8",
+  "activeVersionId": null,
+  "versionCounter": 10,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-03T16:53:00.052Z",
+      "createdAt": "2026-06-03T16:53:00.052Z",
+      "role": "workflow:owner",
+      "workflowId": "bY0hkCkoQPjEejIc",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

@@ -1,0 +1,337 @@
+{
+  "updatedAt": "2026-06-11T06:46:24.000Z",
+  "createdAt": "2026-06-04T19:35:15.188Z",
+  "id": "ghB74rO26IoB72mM",
+  "name": "[DENTAL] 07 - Appointment Reminders 24h & 2h (Telegram)",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "trig1",
+      "name": "Каждые 15 минут",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "readSched",
+      "name": "Читать Расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "readLog",
+      "name": "Читать MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        500
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "continueOnFail": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "findReminders",
+      "name": "Найти напоминания",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst todayDate = now.toISOString().split('T')[0];\nconst tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate()+1);\nconst tomorrowDate = tomorrow.toISOString().split('T')[0];\n\n// Сентые напоминания\nconst sentKeys = new Set();\ntry {\n  for (const l of $('Читать MessageLog').all()) {\n    const r = l.json;\n    if (r.MessageType && r.MessageType.startsWith('reminder')) {\n      sentKeys.add(`${r.PatientName}_${r.VisitDate}_${r.MessageType}`);\n    }\n  }\n} catch(e){}\n\nconst reminders = [];\n\nfor (const item of $('Читать Расписание').all()) {\n  const row = item.json;\n  const dateStr = String(row['Дата'] || '').trim();\n  const timeStr = String(row['Время'] || '').trim();\n  const name = String(row['Имя'] || '').trim();\n  const phone = String(row['Телефон'] || '').trim();\n  const doctor = String(row['Доктор'] || '').trim();\n  const procedure = String(row['Процедура'] || '').trim();\n  const cabinet = String(row['Кабинет'] || '').trim();\n  const telegramId = String(row['TelegramID'] || '5236236843').trim();\n\n  if (!name || !timeStr || !dateStr) continue;\n  const timeParts = timeStr.match(/(\\d{1,2}):(\\d{2})/);\n  if (!timeParts) continue;\n  const apptHours = parseInt(timeParts[1]);\n  const apptMinutes = parseInt(timeParts[2]);\n\n  // Напоминание за 2ч (сегодня)\n  if (dateStr === todayDate) {\n    const apptTime = new Date(now);\n    apptTime.setHours(apptHours, apptMinutes, 0, 0);\n    const diffMin = (apptTime - now) / 60000;\n    if (diffMin >= 105 && diffMin <= 135) {\n      const key = `${name}_${dateStr}_reminder_2h`;\n      if (!sentKeys.has(key)) {\n        reminders.push({ json: { name, phone, doctor, procedure, cabinet, telegramId, timeStr, visitDate: dateStr, msgType: 'reminder_2h' } });\n      }\n    }\n  }\n\n  // Напоминание за 24ч (завтра)\n  if (dateStr === tomorrowDate) {\n    const apptTimeTomorrow = new Date(tomorrow);\n    apptTimeTomorrow.setHours(apptHours, apptMinutes, 0, 0);\n    const diffMin = (apptTimeTomorrow - now) / 60000;\n    if (diffMin >= 1425 && diffMin <= 1455) {\n      const key = `${name}_${dateStr}_reminder_24h`;\n      if (!sentKeys.has(key)) {\n        reminders.push({ json: { name, phone, doctor, procedure, cabinet, telegramId, timeStr, visitDate: dateStr, msgType: 'reminder_24h' } });\n      }\n    }\n  }\n}\n\nreturn reminders.length > 0 ? reminders : [{ json: { _skip: true } }];"
+      }
+    },
+    {
+      "id": "checkSkip",
+      "name": "Есть напоминания?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json._skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "renderMsg",
+      "name": "Сформировать сообщение",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        280
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const d = item.json;\n  const firstName = (d.name || '').split(' ')[0];\n  const doctorLine = d.doctor ? `\\n👨‍⚕️ Доктор: ${d.doctor}` : '';\n  const cabinetLine = d.cabinet ? `\\n📍 Кабинет: ${d.cabinet}` : '';\n  let message = '';\n  if (d.msgType === 'reminder_2h') {\n    message = `⏰ Напоминание о визите!\\n\\nУважаемый(-ая) ${firstName}, через 2 часа у вас запись в стоматологическую клинику Ident:\\n\\n🕐 Время: ${d.timeStr}${doctorLine}${cabinetLine}\\n\\nЖдём вас! 😊\\n\\nС заботой, ваш Ident ❤️`;\n  } else {\n    message = `📅 Напоминание о завтрашнем визите!\\n\\nУважаемый(-ая) ${firstName}, завтра у вас запись в клинику Ident:\\n\\n🕐 Время: ${d.timeStr}${doctorLine}${cabinetLine}\\n\\nЕсли нужно перенести — свяжитесь с нами заранее.\\n\\nС заботой, ваш Ident ❤️`;\n  }\n  return { json: { ...d, message, firstName } };\n});"
+      }
+    },
+    {
+      "id": "sendTg",
+      "name": "Отправить Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        280
+      ],
+      "parameters": {
+        "chatId": "={{ $json.telegramId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "95cc4d92-8490-42b2-bb9c-e83a47eaa7b6"
+    },
+    {
+      "id": "logReminder",
+      "name": "Лог напоминания",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        280
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "VisitDate": "={{ $json.visitDate }}",
+            "PatientName": "={{ $json.name }}",
+            "ProcedureCategory": "={{ $json.procedure }}",
+            "Phone": "={{ $json.phone }}",
+            "Doctor": "={{ $json.doctor }}",
+            "SentAt": "={{ new Date().toISOString() }}",
+            "Channel": "Telegram",
+            "DeliveryStatus": "sent",
+            "MessageType": "={{ $json.msgType }}",
+            "MessageID": "={{ $json.name + '_' + $json.visitDate + '_' + $json.msgType }}"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Каждые 15 минут": {
+      "main": [
+        [
+          {
+            "node": "Читать Расписание",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Читать MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать Расписание": {
+      "main": [
+        [
+          {
+            "node": "Найти напоминания",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать MessageLog": {
+      "main": [
+        [
+          {
+            "node": "Найти напоминания",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Найти напоминания": {
+      "main": [
+        [
+          {
+            "node": "Есть напоминания?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Есть напоминания?": {
+      "main": [
+        [
+          {
+            "node": "Сформировать сообщение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сформировать сообщение": {
+      "main": [
+        [
+          {
+            "node": "Отправить Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить Telegram": {
+      "main": [
+        [
+          {
+            "node": "Лог напоминания",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "staticData": {
+    "node:Каждые 15 минут": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "8be406b3-cd14-47b7-98df-82756a17384e",
+  "activeVersionId": null,
+  "versionCounter": 2,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T19:35:15.191Z",
+      "createdAt": "2026-06-04T19:35:15.191Z",
+      "role": "workflow:owner",
+      "workflowId": "ghB74rO26IoB72mM",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

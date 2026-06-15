@@ -1,0 +1,191 @@
+{
+  "updatedAt": "2026-06-11T06:45:27.000Z",
+  "createdAt": "2026-06-02T17:36:53.350Z",
+  "id": "xOQhHBoMmQL2cWOO",
+  "name": "[DENTAL] 03 - Daily Statistics",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "daily-trigger",
+      "name": "Every Day at 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-msglog",
+      "name": "Read MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "read-errlog",
+      "name": "Read ErrorLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        460
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "documentId": {
+          "__rl": true,
+          "value": "SCHEDULE_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "merge-stats",
+      "name": "Merge Logs",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        680,
+        380
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex"
+      }
+    },
+    {
+      "id": "compute-stats",
+      "name": "Compute Daily Stats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const today = new Date().toISOString().slice(0,10);\nconst allItems = $input.all().map(i => i.json);\n\n// Separate by type based on presence of Channel field\nconst messages = allItems.filter(i => i.Channel !== undefined);\nconst errors = allItems.filter(i => i.ErrorType !== undefined);\n\n// Filter today only\nconst todayMessages = messages.filter(i => (i.SentAt || '').startsWith(today) || (i.VisitDate || '').includes(today.slice(5).split('-').reverse().join('.')));\nconst todayErrors = errors.filter(i => (i.Timestamp || '').startsWith(today));\n\n// Count by procedure\nconst byProcedure = {};\nfor (const m of todayMessages) {\n  const proc = m.ProcedureCategory || 'Unknown';\n  byProcedure[proc] = (byProcedure[proc] || 0) + 1;\n}\n\n// Count by doctor\nconst byDoctor = {};\nfor (const m of todayMessages) {\n  const doc = m.Doctor || 'Unknown';\n  byDoctor[doc] = (byDoctor[doc] || 0) + 1;\n}\n\n// Error types\nconst byErrorType = {};\nfor (const e of todayErrors) {\n  const et = e.ErrorType || 'UNKNOWN';\n  byErrorType[et] = (byErrorType[et] || 0) + 1;\n}\n\nconst sent = todayMessages.filter(m => m.DeliveryStatus === 'sent' || m.DeliveryStatus === 'ok').length;\nconst failed = todayMessages.filter(m => m.DeliveryStatus === 'failed').length;\nconst duplicatesSkipped = (byErrorType['DUPLICATE_VISIT'] || 0);\nconst phoneNotFound = (byErrorType['PHONE_NOT_FOUND'] || 0);\n\nconst summary = [\n  `=== DENTAL CLINIC DAILY REPORT ${today} ===`,\n  `Messages sent: ${sent}`,\n  `Messages failed: ${failed}`,\n  `Duplicates skipped: ${duplicatesSkipped}`,\n  `Phone not found: ${phoneNotFound}`,\n  `Total errors: ${todayErrors.length}`,\n  ``,\n  `By Procedure: ${JSON.stringify(byProcedure)}`,\n  `By Doctor: ${JSON.stringify(byDoctor)}`,\n  `Error breakdown: ${JSON.stringify(byErrorType)}`\n].join('\\n');\n\nconsole.log(summary);\nreturn [{json: {report: summary, date: today, sent, failed, totalErrors: todayErrors.length, byProcedure, byDoctor}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Every Day at 18:00": {
+      "main": [
+        [
+          {
+            "node": "Read MessageLog",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read ErrorLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read MessageLog": {
+      "main": [
+        [
+          {
+            "node": "Merge Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ErrorLog": {
+      "main": [
+        [
+          {
+            "node": "Merge Logs",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Logs": {
+      "main": [
+        [
+          {
+            "node": "Compute Daily Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "7648b388-cbd2-4335-9c14-20e986358af8",
+  "activeVersionId": null,
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-02T17:36:53.352Z",
+      "createdAt": "2026-06-02T17:36:53.352Z",
+      "role": "workflow:owner",
+      "workflowId": "xOQhHBoMmQL2cWOO",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

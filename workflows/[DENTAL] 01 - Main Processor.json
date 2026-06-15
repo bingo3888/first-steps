@@ -1,0 +1,1001 @@
+{
+  "updatedAt": "2026-06-11T06:45:53.000Z",
+  "createdAt": "2026-06-02T19:04:35.075Z",
+  "id": "LkMNCwudEE4aKqoq",
+  "name": "[DENTAL] 01 - Main Processor",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "n1",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "todayStr",
+              "value": "={{ $now.setZone('Europe/Sofia').toFormat('dd.MM') }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "windowStart",
+              "value": "={{ $now.minus({minutes: 30}).toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "windowEnd",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "clinic_name",
+              "value": "КитГруп Дентал",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "scheduleSheetName",
+              "value": "={{ (['Януари','Февруари','Март','Април','Май','Юни','Юли','Август','Септември','Октомври','Ноември','Декември'])[$now.setZone('Europe/Sofia').month - 1] + ' ' + $now.setZone('Europe/Sofia').year }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n2",
+      "name": "Set Time Variables",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        }
+      },
+      "id": "n3",
+      "name": "Read Patients Database",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        688,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ImTph0orL94niE51",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const patients = $input.all().map(p => p.json);\nconst t = $('Set Time Variables').first().json;\nreturn [{json: {todayStr: t.todayStr, windowStart: t.windowStart, windowEnd: t.windowEnd, clinic_name: t.clinic_name, patients}}];"
+      },
+      "id": "n4",
+      "name": "Consolidate Patients",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk/values/' + encodeURIComponent($('Set Time Variables').first().json.scheduleSheetName) + '!A1:Z300' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "n5",
+      "name": "Read Schedule Sheet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Consolidate Patients').first().json;\nconst rows = ($input.first().json.values || []);\nconst todayStr = ctx.todayStr;\nconst windowStart = new Date(ctx.windowStart);\nconst windowEnd = new Date(ctx.windowEnd);\nconst dateRow = rows[1] || [];\nconst cabinetRow = rows[2] || [];\nconst doctorRow = rows[3] || [];\nlet lastDate = '';\nconst todayColumns = [];\nfor (let c = 0; c < 30; c++) {\n  const dc = String(dateRow[c] || '').trim();\n  if (dc) lastDate = dc;\n  if (lastDate.includes(todayStr)) {\n    let doc = String(doctorRow[c] || '').trim();\n    if (!doc) for (let x = c-1; x >= 0; x--) { if (doctorRow[x]) { doc = String(doctorRow[x]).trim(); break; } }\n    todayColumns.push({colIndex: c, cabinet: String(cabinetRow[c] || '').trim(), doctor: doc});\n  }\n}\nif (!todayColumns.length) { console.log('No columns for: ' + todayStr); return []; }\nconst appts = [];\nfor (let r = 4; r < rows.length; r++) {\n  const tc = String(rows[r][0] || '').trim();\n  if (!/^\\d{1,2}:\\d{2}$/.test(tc)) continue;\n  const [h, m] = tc.split(':').map(Number);\n  const d = new Date(); const slot = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m);\n  if (slot >= windowStart && slot <= windowEnd) {\n    for (const col of todayColumns) {\n      const txt = String(rows[r][col.colIndex] || '').trim();\n      if (!txt || /^[.*\\s]+$/.test(txt)) continue;\n      appts.push({time: tc, rawCellText: txt, doctor: col.doctor, cabinet: col.cabinet, visitDate: todayStr, clinic_name: ctx.clinic_name, patients: ctx.patients});\n    }\n  }\n}\nconsole.log('Appointments found: ' + appts.length);\nreturn appts.map(a => ({json: a}));"
+      },
+      "id": "n6",
+      "name": "Parse Visual Calendar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const SYS = 'You are a dental schedule parser. Return ONLY JSON: {\"patient_name\":\"\",\"raw_procedure_text\":\"\",\"notes\":\"\"}. patient_name is the full name. raw_procedure_text is the procedure description. notes = EGN/LHN and special flags. If cell is empty or only dots return all empty strings.';\nreturn $input.all().map(item => ({json: {...item.json, _oai_parse: JSON.stringify({model:'gpt-4o-mini',messages:[{role:'system',content:SYS},{role:'user',content:item.json.rawCellText}],response_format:{type:'json_object'},temperature:0,max_tokens:200})}}));"
+      },
+      "id": "n7",
+      "name": "Prepare AI Parse Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer OPENAI_API_KEY_PLACEHOLDER"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json._oai_parse }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "n8",
+      "name": "AI Parse Cell",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const orig = $('Prepare AI Parse Payload').item.json;\n  let parsed = {patient_name:'', raw_procedure_text:'', notes:''};\n  try { parsed = JSON.parse(item.json.choices?.[0]?.message?.content || '{}'); } catch(e) {}\n  return {json: {...orig, ...parsed}};\n});"
+      },
+      "id": "n9",
+      "name": "Extract Parse Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.patient_name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n10",
+      "name": "Parse Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2224,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "PatientName": "",
+            "RawText": "={{ $json.rawCellText }}",
+            "ErrorType": "AI_PARSE_ERROR",
+            "ErrorDescription": "Could not extract patient name from cell",
+            "WorkflowStep": "AI Parse Cell"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "n11",
+      "name": "Log Parse Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        2448,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const SYS = 'Classify dental procedure into one of: Professional Cleaning, Tooth Extraction, Implant Placement, Orthodontics, Therapeutic Treatment, Prosthetics, Consultation, Pediatric Dentistry, Surgery, Unknown. Return ONLY JSON: {\"procedure_category\":\"\"}. Bulgarian: пломба=Therapeutic Treatment, вадене/екстракция=Tooth Extraction, почистване/хигиена=Professional Cleaning, имплант=Implant Placement, брекети/ретейнер=Orthodontics, корона/мост=Prosthetics, преглед/контролен=Consultation, дете=Pediatric Dentistry, хирургия=Surgery.';\nreturn $input.all().map(item => ({json: {...item.json, _oai_classify: JSON.stringify({model:'gpt-4o-mini',messages:[{role:'system',content:SYS},{role:'user',content:item.json.raw_procedure_text||item.json.rawCellText}],response_format:{type:'json_object'},temperature:0,max_tokens:50})}}));"
+      },
+      "id": "n12",
+      "name": "Prepare AI Classify Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer OPENAI_API_KEY_PLACEHOLDER"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json._oai_classify }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "n13",
+      "name": "AI Classify Procedure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2672,
+        304
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "function lev(a,b){const m=a.length,n=b.length,d=Array.from({length:m+1},(_,i)=>Array.from({length:n+1},(_,j)=>i===0?j:j===0?i:0));for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]:1+Math.min(d[i-1][j],d[i][j-1],d[i-1][j-1]);return d[m][n];}\nreturn $input.all().map(item => {\n  const orig = $('Prepare AI Classify Payload').item.json;\n  let procedure_category = 'Unknown';\n  try { procedure_category = JSON.parse(item.json.choices?.[0]?.message?.content||'{}').procedure_category||'Unknown'; } catch(e){}\n  const patients = orig.patients || [];\n  const target = (orig.patient_name||'').toLowerCase().trim();\n  const nameKey = p => (p['Name']||p['Patient Name']||p['name']||'').toLowerCase().trim();\n  const phoneKey = p => p['Phone']||p['Phone Number']||p['phone']||'';\n  let phone=null,confidence=0;\n  let mt = patients.find(p => nameKey(p)===target);\n  if(mt){phone=phoneKey(mt);confidence=1.0;}\n  if(!mt){mt=patients.find(p=>{const n=nameKey(p);return n.includes(target)||target.includes(n);});if(mt){phone=phoneKey(mt);confidence=0.8;}}\n  if(!mt){const pts=target.split(/\\s+/);mt=patients.find(p=>{const dps=nameKey(p).split(/\\s+/);return pts.some(pt=>dps.some(dp=>pt.length>3&&lev(pt,dp)<=2));});if(mt){phone=phoneKey(mt);confidence=0.6;}}\n  return {json:{...orig,procedure_category,phone:phone||null,match_confidence:confidence}};\n});"
+      },
+      "id": "n14",
+      "name": "Extract Class and Match Phone",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.match_confidence }}",
+              "rightValue": 0.7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.phone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n15",
+      "name": "Phone Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3104,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "PatientName": "={{ $json.patient_name }}",
+            "RawText": "={{ $json.rawCellText }}",
+            "ErrorType": "PHONE_NOT_FOUND",
+            "ErrorDescription": "={{ 'match_confidence: ' + $json.match_confidence }}",
+            "WorkflowStep": "Patient Lookup"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "n16",
+      "name": "Log Phone Not Found",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        3328,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        }
+      },
+      "id": "n17",
+      "name": "Read MessageLog for Dedup",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        3328,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const cur = $('Phone Found?').item.json;\nconst logs = $('Read MessageLog for Dedup').all();\nconst isDuplicate = logs.some(l => {\n  const j = l.json;\n  return String(j.VisitDate||'').trim()===String(cur.visitDate||'').trim() &&\n    String(j.PatientName||'').toLowerCase().trim()===String(cur.patient_name||'').toLowerCase().trim() &&\n    String(j.ProcedureCategory||'').trim()===String(cur.procedure_category||'').trim();\n});\nreturn [{json:{...cur,isDuplicate}}];"
+      },
+      "id": "n18",
+      "name": "Check Duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3552,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.isDuplicate }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n19",
+      "name": "Is Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "PatientName": "={{ $json.patient_name }}",
+            "RawText": "={{ $json.visitDate }}",
+            "ErrorType": "DUPLICATE_VISIT",
+            "ErrorDescription": "Already sent for this visit and procedure",
+            "WorkflowStep": "Duplicate Check"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "n20",
+      "name": "Log Duplicate Skip",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        3984,
+        192
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const T={'Professional Cleaning':'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! След почистване: избягвайте оцветени напитки 24ч, четкайте 2пъти дневно. При чувствителност — нормално, отминава за 1-2 дни.','Tooth Extraction':'Уважаем/а {{patient_name}}, след вадене на зъб: не плюйте 24ч, приемайте болкоуспокояващите, студени компреси 10мин. При силно кървене се свържете с нас. Д-р {{doctor}} пожелава бързо възстановяване!','Orthodontics':'Уважаем/а {{patient_name}}, след ортодонтска процедура: лек дискомфорт 2-3дни е нормален. Избягвайте твърди храни. {{clinic_name}} е на разположение!','Therapeutic Treatment':'Уважаем/а {{patient_name}}, след пломба: не дъвчете от лекувания зъб 2ч. При неравен укус — обадете се за корекция. Д-р {{doctor}} благодари!','Prosthetics':'Уважаем/а {{patient_name}}, след протеза: свикването 1-2седмици. Избягвайте твърди храни. При дискомфорт след 1седмица — посетете ни. {{clinic_name}}','Consultation':'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! При въпроси или за запис — свържете се с нас!','Implant Placement':'Уважаем/а {{patient_name}}, след имплант: избягвайте горещи 24ч, не пушете 2седмици, приемайте медикаментите. Контролен при д-р {{doctor}} на уречената дата. При тревожни симптоми — свържете се незабавно!','Pediatric Dentistry':'Уважаем/а родители на {{patient_name}}: нормална активност след 1ч, избягвайте горещи храни 2ч. Похвалете детето! {{clinic_name}}','Surgery':'Уважаем/а {{patient_name}}, след хирургия: следвайте СТРИКТНО инструкциите на д-р {{doctor}}, избягвайте усилие 48ч. При температура или силна болка — ВЕДНАГА!','Unknown':'Уважаем/а {{patient_name}}, благодарим за посещението в {{clinic_name}}! При въпроси — свържете се с нас.'};\nconst c=$json;\nconst tmpl=T[c.procedure_category]||T['Unknown'];\nconst msg=tmpl.replace(/{{patient_name}}/g,c.patient_name||'').replace(/{{doctor}}/g,c.doctor||'').replace(/{{clinic_name}}/g,c.clinic_name||'КитГруп Дентал');\nlet phone=String(c.phone||'').replace(/[\\s()\\-]/g,'');\nif(phone.startsWith('0')&&!phone.startsWith('00'))phone='+359'+phone.slice(1);\nif(phone&&!phone.startsWith('+'))phone='+'+phone;\nreturn [{json:{...c,rendered_message:msg,phone_e164:phone}}];"
+      },
+      "id": "n21",
+      "name": "Render Message and Normalize Phone",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3984,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://chatapi.viber.com/pa/send_message",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Viber-Auth-Token",
+              "value": "VIBER_TOKEN_PLACEHOLDER"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({receiver: $json.phone_e164, type: 'text', text: $json.rendered_message, sender: {name: $json.clinic_name || 'КитГруп Дентал'}, min_api_version: 1}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "n22",
+      "name": "Send Viber Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4208,
+        384
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n23",
+      "name": "Viber Sent OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        4432,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ErrorLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "PatientName": "={{ $('Render Message and Normalize Phone').item.json.patient_name }}",
+            "RawText": "={{ $('Render Message and Normalize Phone').item.json.phone_e164 }}",
+            "ErrorType": "VIBER_ERROR",
+            "ErrorDescription": "={{ 'status_message: ' + ($json.status_message || JSON.stringify($json).slice(0,100)) }}",
+            "WorkflowStep": "Send Viber"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "n24",
+      "name": "Log Viber Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        4640,
+        544
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "VisitDate": "={{ $('Render Message and Normalize Phone').item.json.visitDate }}",
+            "PatientName": "={{ $('Render Message and Normalize Phone').item.json.patient_name }}",
+            "ProcedureCategory": "={{ $('Render Message and Normalize Phone').item.json.procedure_category }}",
+            "Phone": "={{ $('Render Message and Normalize Phone').item.json.phone_e164 }}",
+            "Doctor": "={{ $('Render Message and Normalize Phone').item.json.doctor }}",
+            "SentAt": "={{ new Date().toISOString() }}",
+            "Channel": "Viber",
+            "DeliveryStatus": "={{ $json.status_message || 'ok' }}",
+            "MessageID": "={{ $json.message_token || '' }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "n25",
+      "name": "Append to MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        4640,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LkowAGxIqVbJ4Ddc",
+          "name": "Google Sheets OAuth2 API"
+        }
+      },
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Set Time Variables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Time Variables": {
+      "main": [
+        [
+          {
+            "node": "Read Patients Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Patients Database": {
+      "main": [
+        [
+          {
+            "node": "Consolidate Patients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidate Patients": {
+      "main": [
+        [
+          {
+            "node": "Read Schedule Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Schedule Sheet": {
+      "main": [
+        [
+          {
+            "node": "Parse Visual Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Visual Calendar": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Parse Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Parse Payload": {
+      "main": [
+        [
+          {
+            "node": "AI Parse Cell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Parse Cell": {
+      "main": [
+        [
+          {
+            "node": "Extract Parse Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Parse Result": {
+      "main": [
+        [
+          {
+            "node": "Parse Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Valid?": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Classify Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Parse Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Classify Payload": {
+      "main": [
+        [
+          {
+            "node": "AI Classify Procedure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Classify Procedure": {
+      "main": [
+        [
+          {
+            "node": "Extract Class and Match Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Class and Match Phone": {
+      "main": [
+        [
+          {
+            "node": "Phone Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phone Found?": {
+      "main": [
+        [
+          {
+            "node": "Read MessageLog for Dedup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Phone Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read MessageLog for Dedup": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Log Duplicate Skip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Render Message and Normalize Phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Message and Normalize Phone": {
+      "main": [
+        [
+          {
+            "node": "Send Viber Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Viber Message": {
+      "main": [
+        [
+          {
+            "node": "Viber Sent OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Viber Sent OK?": {
+      "main": [
+        [
+          {
+            "node": "Append to MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Viber Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "8224453a-747f-49c4-ae84-e6797fd2e7a4",
+  "activeVersionId": null,
+  "versionCounter": 13,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-02T19:04:35.078Z",
+      "createdAt": "2026-06-02T19:04:35.078Z",
+      "role": "workflow:owner",
+      "workflowId": "LkMNCwudEE4aKqoq",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

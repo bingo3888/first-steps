@@ -1,0 +1,405 @@
+{
+  "updatedAt": "2026-06-11T06:46:41.000Z",
+  "createdAt": "2026-06-04T19:52:25.546Z",
+  "id": "NeJ1uq4vKhUnVwYL",
+  "name": "[DENTAL] 10 - Patient Registration (Telegram)",
+  "description": null,
+  "active": false,
+  "isArchived": true,
+  "nodes": [
+    {
+      "id": "tgTrigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "02caec97-55b9-4550-9de5-5016172374a7"
+    },
+    {
+      "id": "mainCode",
+      "name": "Обработать сообщение",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const msg = $json.message;\nif (!msg) return [];\n\nconst chatId = String(msg.chat.id);\nconst firstName = (msg.from && msg.from.first_name) || '';\nconst text = msg.text || '';\nconst hasContact = !!(msg.contact && msg.contact.phone_number);\n\n// /start\nif (text === '/start') {\n  return [{ json: {\n    action: 'welcome',\n    chatId,\n    firstName\n  }}];\n}\n\n// Кнопка поделиться номером\nif (hasContact) {\n  let phone = String(msg.contact.phone_number).replace(/[^+\\d]/g, '');\n  if (!phone.startsWith('+')) phone = '+' + phone;\n  return [{ json: {\n    action: 'register',\n    chatId,\n    firstName,\n    phone\n  }}];\n}\n\n// Текстовый номер\nif (text) {\n  const cleaned = text.replace(/[^+\\d]/g, '');\n  const digits = cleaned.replace(/[^\\d]/g, '');\n  if (digits.length >= 7) {\n    let phone = cleaned.startsWith('+') ? cleaned : '+' + cleaned;\n    return [{ json: {\n      action: 'register',\n      chatId,\n      firstName,\n      phone\n    }}];\n  }\n  // Не номер телефона\n  return [{ json: {\n    action: 'ask_phone',\n    chatId,\n    firstName\n  }}];\n}\n\nreturn [];"
+      }
+    },
+    {
+      "id": "readSheet",
+      "name": "Читать расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "processAll",
+      "name": "Составить ответ",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const input = $('Обработать сообщение').first().json;\nconst { action, chatId, firstName, phone } = input;\n\nif (action === 'welcome') {\n  return [{ json: {\n    chatId,\n    replyText: `🟢 Добро пожаловать в Ident!\\n\\nЯ буду отправлять вам:\\n⏰ Напоминания о визитах за 24ч и за 2ч\\n🦷 Рекомендации после процедуры\\n⭐ Запрос об оценке визита\\n\\nЧтобы я знал кому писать — отправьте ваш номер телефона или нажмите кнопку ниже ↓`,\n    keyboard: JSON.stringify({keyboard:[[{text:'📱 Поделиться номером',request_contact:true}]],one_time_keyboard:true,resize_keyboard:true}),\n    saveToSheet: false\n  }}];\n}\n\nif (action === 'ask_phone') {\n  return [{ json: {\n    chatId,\n    replyText: '📱 Пожалуйста, отправьте ваш номер телефона.\\n\\nПример: +359888123456\\nИли нажмите кнопку ниже ↓',\n    keyboard: JSON.stringify({keyboard:[[{text:'📱 Поделиться номером',request_contact:true}]],one_time_keyboard:true,resize_keyboard:true}),\n    saveToSheet: false\n  }}];\n}\n\nif (action === 'register') {\n  const scheduleRows = $('Читать расписание').all();\n  const normPhone = phone.replace(/[^\\d]/g,'').slice(-9);\n  let foundName = null;\n  for (const row of scheduleRows) {\n    const rp = String(row.json['Телефон'] || '').replace(/[^\\d]/g,'').slice(-9);\n    if (rp && rp === normPhone) { foundName = row.json['Имя'] || null; break; }\n  }\n  const matched = !!foundName;\n  const displayName = matched ? foundName.split(' ')[0] : firstName;\n  const replyText = matched\n    ? `✅ Отлично, ${displayName}!\\n\\nВы зарегистрированы. Теперь вы будете получать напоминания о визитах автоматически! 😊\\n\\nС заботой, ваш Ident ❤️`\n    : `🟡 ${displayName || 'Уважаемый пациент'}, номер ${phone} сохранён.\\n\\nМы не нашли вас в расписании. Покажите это сообщение администратору клиники — они добавят вас вручную.\\n\\nС заботой, Ident ❤️`;\n  return [{ json: {\n    chatId,\n    phone,\n    foundName,\n    firstName,\n    matched,\n    replyText,\n    keyboard: JSON.stringify({remove_keyboard:true}),\n    saveToSheet: true\n  }}];\n}\n\nreturn [];"
+      }
+    },
+    {
+      "id": "sendMsg",
+      "name": "Отправить ответ",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.replyText }}",
+        "additionalFields": {
+          "reply_markup": "={{ $json.keyboard }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "144780bf-76eb-4e88-a6d3-61e22596ff85"
+    },
+    {
+      "id": "ifSave",
+      "name": "Нужно сохранить?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.saveToSheet }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "saveReg",
+      "name": "Сохранить регистрацию",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Регистрация",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ChatID": "={{ $json.chatId }}",
+            "Phone": "={{ $json.phone }}",
+            "Name": "={{ $json.foundName || $json.firstName }}",
+            "RegisteredAt": "={{ new Date().toISOString() }}",
+            "Matched": "={{ $json.matched }}"
+          },
+          "schema": [
+            {
+              "id": "ChatID",
+              "displayName": "ChatID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "RegisteredAt",
+              "displayName": "RegisteredAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Matched",
+              "displayName": "Matched",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "updateChatId",
+      "name": "Обновить TelegramID",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1680,
+        380
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "TelegramID": "={{ $json.chatId }}",
+            "Телефон": "={{ $json.phone }}"
+          },
+          "matchingColumns": [
+            "Телефон"
+          ],
+          "schema": [
+            {
+              "id": "Телефон",
+              "displayName": "Телефон",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "TelegramID",
+              "displayName": "TelegramID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Обработать сообщение",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Обработать сообщение": {
+      "main": [
+        [
+          {
+            "node": "Читать расписание",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать расписание": {
+      "main": [
+        [
+          {
+            "node": "Составить ответ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Составить ответ": {
+      "main": [
+        [
+          {
+            "node": "Отправить ответ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить ответ": {
+      "main": [
+        [
+          {
+            "node": "Нужно сохранить?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Нужно сохранить?": {
+      "main": [
+        [
+          {
+            "node": "Сохранить регистрацию",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Сохранить регистрацию": {
+      "main": [
+        [
+          {
+            "node": "Обновить TelegramID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "4e6e7961-1e9d-4587-9ace-2555c453b346",
+  "activeVersionId": null,
+  "versionCounter": 6,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T19:52:25.547Z",
+      "createdAt": "2026-06-04T19:52:25.547Z",
+      "role": "workflow:owner",
+      "workflowId": "NeJ1uq4vKhUnVwYL",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}

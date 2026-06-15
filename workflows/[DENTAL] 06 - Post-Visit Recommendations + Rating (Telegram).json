@@ -1,0 +1,802 @@
+{
+  "updatedAt": "2026-06-07T11:18:50.483Z",
+  "createdAt": "2026-06-04T08:47:03.206Z",
+  "id": "TvM3tBpdOGcynyxv",
+  "name": "[DENTAL] 06 - Post-Visit Recommendations + Rating (Telegram)",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "trigger1",
+      "name": "Каждые 30 минут",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "readSched",
+      "name": "Читать Расписание",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Расписание",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "readMsgLog",
+      "name": "Читать MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        500
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "continueOnFail": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    },
+    {
+      "id": "filterPostVisit",
+      "name": "Фильтр пост-визит",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        380
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst todayDate = now.toISOString().split('T')[0];\n\nconst sentKeys = new Set();\ntry {\n  for (const logItem of $('Читать MessageLog').all()) {\n    const log = logItem.json;\n    if (log.MessageType === 'post_visit') {\n      sentKeys.add(String(log.PatientName || '') + '_' + String(log.VisitDate || ''));\n    }\n  }\n} catch(e) {}\n\nconst result = [];\n\nfor (const item of $('Читать Расписание').all()) {\n  const row = item.json;\n  const dateStr = String(row['Дата'] || '').trim();\n  if (dateStr !== todayDate) continue;\n\n  const timeStr = String(row['Время'] || '').trim();\n  const name = String(row['Имя'] || '').trim();\n  const phone = String(row['Телефон'] || '').trim();\n  const doctor = String(row['Доктор'] || '').trim();\n  const procedure = String(row['Процедура'] || '').trim();\n  const telegramId = String(row['TelegramID'] || '5236236843').trim();\n\n  if (!name || !timeStr) continue;\n\n  const timeParts = timeStr.match(/(\\d{1,2}):(\\d{2})/);\n  if (!timeParts) continue;\n\n  const apptTime = new Date(now);\n  apptTime.setHours(parseInt(timeParts[1]), parseInt(timeParts[2]), 0, 0);\n  const diffHours = (now - apptTime) / (1000 * 60 * 60);\n\n  if (diffHours < 2 || diffHours >= 4) continue;\n\n  const dedupKey = name + '_' + todayDate;\n  if (sentKeys.has(dedupKey)) continue;\n\n  result.push({ json: { name, phone, doctor, procedure, telegramId, today: todayDate, timeStr } });\n}\n\nreturn result.length > 0 ? result : [{ json: { _skip: true } }];"
+      }
+    },
+    {
+      "id": "checkSkip",
+      "name": "Есть пациенты?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        940,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json._skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "genMessage",
+      "name": "Генерация рекомендаций",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        280
+      ],
+      "parameters": {
+        "jsCode": "const templates = {\n  'гигиен': ['🦷 После профессиональной гигиены:', '• Замените щётку на новую', '• Избегайте красящих продуктов 48ч — кофе, чай, вино', '• Не курите 24 часа', '• Пользуйтесь зубной нитью ежедневно'],\n  'пломб': ['🦷 После установки пломбы:', '• Не жуйте 2 часа со стороны леченого зуба', '• Избегайте твёрдой пищи 24 часа', '• Чувствительность 2–3 дня — это норма', '• При неравном прикусе — позвоните нам'],\n  'реставрац': ['🦷 После реставрации:', '• Не ешьте 2 часа после процедуры', '• Избегайте слишком горячего и холодного', '• Чистите аккуратно, не давите на восстановленный зуб'],\n  'имплант': ['🦷 После установки импланта:', '• Питайтесь только мягкой пищей 2 недели', '• Прикладывайте лёд при отёке 20 мин каждый час', '• Принимайте назначенные препараты', '• Не курите минимум 2 недели', '• При тревожных симптомах — немедленно к нам'],\n  'коронк': ['🦷 После установки коронки:', '• Избегайте липкой и очень твёрдой пищи', '• Чистите аккуратно в области коронки', '• Используйте зубную нить или ирригатор'],\n  'удален': ['🦷 После удаления зуба:', '• Не полоскайте рот 24 часа', '• Питайтесь мягкой прохладной пищей', '• Не курите минимум 48 часов', '• При сильном кровотечении — немедленно к нам'],\n  'отбелив': ['🦷 После отбеливания:', '• Белая диета 48ч — без кофе, чая, вина, ягод', '• Паста для чувствительных зубов', '• Не курите 48 часов'],\n  'ортодонт': ['🦷 После ортодонтической процедуры:', '• Лёгкий дискомфорт 2–3 дня — это нормально', '• Избегайте твёрдых и липких продуктов', '• Носите ретейнер по графику'],\n  'хирург': ['🦷 После хирургического вмешательства:', '• Строго следуйте назначениям доктора', '• Принимайте препараты по схеме', '• Избегайте физнагрузок 48ч', '• При температуре или сильной боли — немедленно к нам']\n};\nconst defaultLines = ['🦷 Рекомендации после визита:', '• Чистите зубы 2 раза в день', '• Пользуйтесь зубной нитью', '• При дискомфорте — позвоните нам'];\n\nreturn $input.all().map(item => {\n  const { name, phone, doctor, procedure, telegramId, today, timeStr } = item.json;\n  const firstName = name.split(' ')[0];\n  const procLower = (procedure || '').toLowerCase();\n  let lines = defaultLines;\n  for (const [key, tmpl] of Object.entries(templates)) {\n    if (procLower.includes(key)) { lines = tmpl; break; }\n  }\n  const recText = lines.join('\\n');\n  const message = `${firstName}, спасибо за визит в Ident сегодня! 😊\\n\\n${recText}\\n\\nС заботой, ваш Ident ❤️`;\n  const safeName = name.replace(/[^a-zA-Zа-яА-Яё0-9]/g,'').substring(0,18);\n  const callbackBase = `rate_${today}_${safeName}`.replace(/ /g,'_').substring(0,50);\n  const ratingText = `${firstName}, спасибо, что доверяете нам своё здоровье 💙\\n\\nНам искренне важно ваше мнение — оно помогает нам заботиться о каждом пациенте ещё лучше.\\n\\nПожалуйста, оцените по 5-балльной шкале:\\n\\n⭐ Работу доктора ${doctor || 'нашего врача'}\\n⭐ Сервис и атмосферу клиники\\n\\n(где 1 — плохо, 5 — отлично) 😊\\n\\nС заботой о вас, ваш Ident 💙`;\n  const replyMarkup = JSON.stringify({inline_keyboard:[[{text:'1 ⭐',callback_data:`${callbackBase}_1`},{text:'2 ⭐',callback_data:`${callbackBase}_2`},{text:'3 ⭐',callback_data:`${callbackBase}_3`},{text:'4 ⭐',callback_data:`${callbackBase}_4`},{text:'5 ⭐',callback_data:`${callbackBase}_5`}]]});\n  return { json: { name, firstName, phone, doctor, procedure, telegramId, today, timeStr, message, ratingText, replyMarkup, callbackBase } };\n});"
+      }
+    },
+    {
+      "id": "sendRec",
+      "name": "Отправить рекомендации",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1420,
+        280
+      ],
+      "parameters": {
+        "chatId": "={{ $json.telegramId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "a6c1dafd-fc3b-474b-9264-38df53f54bc9"
+    },
+    {
+      "id": "sendRating",
+      "name": "Отправить запрос оценки",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1660,
+        280
+      ],
+      "parameters": {
+        "chatId": "={{ $json.telegramId }}",
+        "text": "={{ $json.ratingText }}",
+        "additionalFields": {},
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "1 ⭐",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callbackBase + '_1' }}"
+                    }
+                  },
+                  {
+                    "text": "2 ⭐",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callbackBase + '_2' }}"
+                    }
+                  },
+                  {
+                    "text": "3 ⭐",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callbackBase + '_3' }}"
+                    }
+                  },
+                  {
+                    "text": "4 ⭐",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callbackBase + '_4' }}"
+                    }
+                  },
+                  {
+                    "text": "5 ⭐",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callbackBase + '_5' }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "k7cH4lfcP5ycZHIm",
+          "name": "Telegram Bot"
+        }
+      },
+      "webhookId": "0bc1a7f7-797e-4a20-865e-6eb95abf7820"
+    },
+    {
+      "id": "logMsgLog",
+      "name": "Записать в MessageLog",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        280
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "MessageLog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "VisitDate": "={{ $json.today }}",
+            "PatientName": "={{ $json.name }}",
+            "ProcedureCategory": "={{ $json.procedure }}",
+            "Phone": "={{ $json.phone }}",
+            "Doctor": "={{ $json.doctor }}",
+            "SentAt": "={{ new Date().toISOString() }}",
+            "Channel": "Telegram",
+            "DeliveryStatus": "sent",
+            "MessageType": "post_visit",
+            "MessageID": "={{ $json.callbackBase }}"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Каждые 30 минут": {
+      "main": [
+        [
+          {
+            "node": "Читать Расписание",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Читать MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать Расписание": {
+      "main": [
+        [
+          {
+            "node": "Фильтр пост-визит",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Читать MessageLog": {
+      "main": [
+        [
+          {
+            "node": "Фильтр пост-визит",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Фильтр пост-визит": {
+      "main": [
+        [
+          {
+            "node": "Есть пациенты?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Есть пациенты?": {
+      "main": [
+        [
+          {
+            "node": "Генерация рекомендаций",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Генерация рекомендаций": {
+      "main": [
+        [
+          {
+            "node": "Отправить рекомендации",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить рекомендации": {
+      "main": [
+        [
+          {
+            "node": "Отправить запрос оценки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отправить запрос оценки": {
+      "main": [
+        [
+          {
+            "node": "Записать в MessageLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "timezone": "Europe/Sofia"
+  },
+  "staticData": {
+    "node:Каждые 30 минут": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "a73ea7ce-f031-4cf6-8598-dd6bb5436ace",
+  "activeVersionId": "a73ea7ce-f031-4cf6-8598-dd6bb5436ace",
+  "versionCounter": 11,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-04T08:47:03.207Z",
+      "createdAt": "2026-06-04T08:47:03.207Z",
+      "role": "workflow:owner",
+      "workflowId": "TvM3tBpdOGcynyxv",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": {
+    "updatedAt": "2026-06-07T11:18:50.484Z",
+    "createdAt": "2026-06-07T11:18:50.484Z",
+    "versionId": "a73ea7ce-f031-4cf6-8598-dd6bb5436ace",
+    "workflowId": "TvM3tBpdOGcynyxv",
+    "nodes": [
+      {
+        "id": "trigger1",
+        "name": "Каждые 30 минут",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "minutes",
+                "minutesInterval": 30
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "readSched",
+        "name": "Читать Расписание",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          460,
+          300
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Расписание",
+            "mode": "name"
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      },
+      {
+        "id": "readMsgLog",
+        "name": "Читать MessageLog",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          460,
+          500
+        ],
+        "parameters": {
+          "operation": "read",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "MessageLog",
+            "mode": "name"
+          },
+          "options": {}
+        },
+        "continueOnFail": true,
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      },
+      {
+        "id": "filterPostVisit",
+        "name": "Фильтр пост-визит",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          700,
+          380
+        ],
+        "parameters": {
+          "jsCode": "const now = new Date();\nconst todayDate = now.toISOString().split('T')[0];\n\nconst sentKeys = new Set();\ntry {\n  for (const logItem of $('Читать MessageLog').all()) {\n    const log = logItem.json;\n    if (log.MessageType === 'post_visit') {\n      sentKeys.add(String(log.PatientName || '') + '_' + String(log.VisitDate || ''));\n    }\n  }\n} catch(e) {}\n\nconst result = [];\n\nfor (const item of $('Читать Расписание').all()) {\n  const row = item.json;\n  const dateStr = String(row['Дата'] || '').trim();\n  if (dateStr !== todayDate) continue;\n\n  const timeStr = String(row['Время'] || '').trim();\n  const name = String(row['Имя'] || '').trim();\n  const phone = String(row['Телефон'] || '').trim();\n  const doctor = String(row['Доктор'] || '').trim();\n  const procedure = String(row['Процедура'] || '').trim();\n  const telegramId = String(row['TelegramID'] || '5236236843').trim();\n\n  if (!name || !timeStr) continue;\n\n  const timeParts = timeStr.match(/(\\d{1,2}):(\\d{2})/);\n  if (!timeParts) continue;\n\n  const apptTime = new Date(now);\n  apptTime.setHours(parseInt(timeParts[1]), parseInt(timeParts[2]), 0, 0);\n  const diffHours = (now - apptTime) / (1000 * 60 * 60);\n\n  if (diffHours < 2 || diffHours >= 4) continue;\n\n  const dedupKey = name + '_' + todayDate;\n  if (sentKeys.has(dedupKey)) continue;\n\n  result.push({ json: { name, phone, doctor, procedure, telegramId, today: todayDate, timeStr } });\n}\n\nreturn result.length > 0 ? result : [{ json: { _skip: true } }];"
+        }
+      },
+      {
+        "id": "checkSkip",
+        "name": "Есть пациенты?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          940,
+          380
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {},
+            "conditions": [
+              {
+                "id": "c1",
+                "leftValue": "={{ $json._skip }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "notEquals"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "genMessage",
+        "name": "Генерация рекомендаций",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1180,
+          280
+        ],
+        "parameters": {
+          "jsCode": "const templates = {\n  'гигиен': ['🦷 После профессиональной гигиены:', '• Замените щётку на новую', '• Избегайте красящих продуктов 48ч — кофе, чай, вино', '• Не курите 24 часа', '• Пользуйтесь зубной нитью ежедневно'],\n  'пломб': ['🦷 После установки пломбы:', '• Не жуйте 2 часа со стороны леченого зуба', '• Избегайте твёрдой пищи 24 часа', '• Чувствительность 2–3 дня — это норма', '• При неравном прикусе — позвоните нам'],\n  'реставрац': ['🦷 После реставрации:', '• Не ешьте 2 часа после процедуры', '• Избегайте слишком горячего и холодного', '• Чистите аккуратно, не давите на восстановленный зуб'],\n  'имплант': ['🦷 После установки импланта:', '• Питайтесь только мягкой пищей 2 недели', '• Прикладывайте лёд при отёке 20 мин каждый час', '• Принимайте назначенные препараты', '• Не курите минимум 2 недели', '• При тревожных симптомах — немедленно к нам'],\n  'коронк': ['🦷 После установки коронки:', '• Избегайте липкой и очень твёрдой пищи', '• Чистите аккуратно в области коронки', '• Используйте зубную нить или ирригатор'],\n  'удален': ['🦷 После удаления зуба:', '• Не полоскайте рот 24 часа', '• Питайтесь мягкой прохладной пищей', '• Не курите минимум 48 часов', '• При сильном кровотечении — немедленно к нам'],\n  'отбелив': ['🦷 После отбеливания:', '• Белая диета 48ч — без кофе, чая, вина, ягод', '• Паста для чувствительных зубов', '• Не курите 48 часов'],\n  'ортодонт': ['🦷 После ортодонтической процедуры:', '• Лёгкий дискомфорт 2–3 дня — это нормально', '• Избегайте твёрдых и липких продуктов', '• Носите ретейнер по графику'],\n  'хирург': ['🦷 После хирургического вмешательства:', '• Строго следуйте назначениям доктора', '• Принимайте препараты по схеме', '• Избегайте физнагрузок 48ч', '• При температуре или сильной боли — немедленно к нам']\n};\nconst defaultLines = ['🦷 Рекомендации после визита:', '• Чистите зубы 2 раза в день', '• Пользуйтесь зубной нитью', '• При дискомфорте — позвоните нам'];\n\nreturn $input.all().map(item => {\n  const { name, phone, doctor, procedure, telegramId, today, timeStr } = item.json;\n  const firstName = name.split(' ')[0];\n  const procLower = (procedure || '').toLowerCase();\n  let lines = defaultLines;\n  for (const [key, tmpl] of Object.entries(templates)) {\n    if (procLower.includes(key)) { lines = tmpl; break; }\n  }\n  const recText = lines.join('\\n');\n  const message = `${firstName}, спасибо за визит в Ident сегодня! 😊\\n\\n${recText}\\n\\nС заботой, ваш Ident ❤️`;\n  const safeName = name.replace(/[^a-zA-Zа-яА-Яё0-9]/g,'').substring(0,18);\n  const callbackBase = `rate_${today}_${safeName}`.replace(/ /g,'_').substring(0,50);\n  const ratingText = `${firstName}, спасибо, что доверяете нам своё здоровье 💙\\n\\nНам искренне важно ваше мнение — оно помогает нам заботиться о каждом пациенте ещё лучше.\\n\\nПожалуйста, оцените по 5-балльной шкале:\\n\\n⭐ Работу доктора ${doctor || 'нашего врача'}\\n⭐ Сервис и атмосферу клиники\\n\\n(где 1 — плохо, 5 — отлично) 😊\\n\\nС заботой о вас, ваш Ident 💙`;\n  const replyMarkup = JSON.stringify({inline_keyboard:[[{text:'1 ⭐',callback_data:`${callbackBase}_1`},{text:'2 ⭐',callback_data:`${callbackBase}_2`},{text:'3 ⭐',callback_data:`${callbackBase}_3`},{text:'4 ⭐',callback_data:`${callbackBase}_4`},{text:'5 ⭐',callback_data:`${callbackBase}_5`}]]});\n  return { json: { name, firstName, phone, doctor, procedure, telegramId, today, timeStr, message, ratingText, replyMarkup, callbackBase } };\n});"
+        }
+      },
+      {
+        "id": "sendRec",
+        "name": "Отправить рекомендации",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1420,
+          280
+        ],
+        "parameters": {
+          "chatId": "={{ $json.telegramId }}",
+          "text": "={{ $json.message }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "a6c1dafd-fc3b-474b-9264-38df53f54bc9"
+      },
+      {
+        "id": "sendRating",
+        "name": "Отправить запрос оценки",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1660,
+          280
+        ],
+        "parameters": {
+          "chatId": "={{ $json.telegramId }}",
+          "text": "={{ $json.ratingText }}",
+          "additionalFields": {},
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "1 ⭐",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callbackBase + '_1' }}"
+                      }
+                    },
+                    {
+                      "text": "2 ⭐",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callbackBase + '_2' }}"
+                      }
+                    },
+                    {
+                      "text": "3 ⭐",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callbackBase + '_3' }}"
+                      }
+                    },
+                    {
+                      "text": "4 ⭐",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callbackBase + '_4' }}"
+                      }
+                    },
+                    {
+                      "text": "5 ⭐",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callbackBase + '_5' }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "k7cH4lfcP5ycZHIm",
+            "name": "Telegram Bot"
+          }
+        },
+        "webhookId": "0bc1a7f7-797e-4a20-865e-6eb95abf7820"
+      },
+      {
+        "id": "logMsgLog",
+        "name": "Записать в MessageLog",
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.5,
+        "position": [
+          1900,
+          280
+        ],
+        "parameters": {
+          "operation": "append",
+          "documentId": {
+            "__rl": true,
+            "value": "1JoHz5W_rGvQ7etOR_SopyG-N9zlg_4KHgFWlUBw8fNk",
+            "mode": "id"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "MessageLog",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "VisitDate": "={{ $json.today }}",
+              "PatientName": "={{ $json.name }}",
+              "ProcedureCategory": "={{ $json.procedure }}",
+              "Phone": "={{ $json.phone }}",
+              "Doctor": "={{ $json.doctor }}",
+              "SentAt": "={{ new Date().toISOString() }}",
+              "Channel": "Telegram",
+              "DeliveryStatus": "sent",
+              "MessageType": "post_visit",
+              "MessageID": "={{ $json.callbackBase }}"
+            }
+          },
+          "options": {}
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "h8CFUT9cW51ZPKhV",
+            "name": "Google sheets"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Каждые 30 минут": {
+        "main": [
+          [
+            {
+              "node": "Читать Расписание",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Читать MessageLog",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Читать Расписание": {
+        "main": [
+          [
+            {
+              "node": "Фильтр пост-визит",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Читать MessageLog": {
+        "main": [
+          [
+            {
+              "node": "Фильтр пост-визит",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Фильтр пост-визит": {
+        "main": [
+          [
+            {
+              "node": "Есть пациенты?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Есть пациенты?": {
+        "main": [
+          [
+            {
+              "node": "Генерация рекомендаций",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Генерация рекомендаций": {
+        "main": [
+          [
+            {
+              "node": "Отправить рекомендации",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Отправить рекомендации": {
+        "main": [
+          [
+            {
+              "node": "Отправить запрос оценки",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Отправить запрос оценки": {
+        "main": [
+          [
+            {
+              "node": "Записать в MessageLog",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "Christoph Makiavelli",
+    "name": null,
+    "description": null,
+    "autosaved": false,
+    "workflowPublishHistory": [
+      {
+        "createdAt": "2026-06-07T11:18:50.775Z",
+        "id": 36,
+        "workflowId": "TvM3tBpdOGcynyxv",
+        "versionId": "a73ea7ce-f031-4cf6-8598-dd6bb5436ace",
+        "event": "activated",
+        "userId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      },
+      {
+        "createdAt": "2026-06-07T11:18:50.736Z",
+        "id": 35,
+        "workflowId": "TvM3tBpdOGcynyxv",
+        "versionId": "a73ea7ce-f031-4cf6-8598-dd6bb5436ace",
+        "event": "deactivated",
+        "userId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    ]
+  }
+}

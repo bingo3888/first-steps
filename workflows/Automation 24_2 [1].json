@@ -1,0 +1,232 @@
+{
+  "updatedAt": "2026-06-10T21:13:27.683Z",
+  "createdAt": "2026-06-10T20:14:29.293Z",
+  "id": "AfYOvMndDU7IazOE",
+  "name": "Automation 24\\2 [1]",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "node-schedule",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        250,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-sheets",
+      "name": "Google Sheets - Read Schedule",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        470,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "h8CFUT9cW51ZPKhV",
+          "name": "Google sheets"
+        }
+      },
+      "parameters": {
+        "operation": "readRows",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1LoiiNIx_uSc6q357QUMjdvHlknWuCunMScs44sm9tN0/edit"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-parse",
+      "name": "Parse Schedule & Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.sentReminders) staticData.sentReminders = {};\n\nconst threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;\nfor (const key of Object.keys(staticData.sentReminders)) {\n  if (new Date(staticData.sentReminders[key]).getTime() < threeDaysAgo) {\n    delete staticData.sentReminders[key];\n  }\n}\n\nconst TEST_NUMBER = '+380990894861';\nconst allItems = $input.all();\nif (allItems.length === 0) return [];\n\nconst headerRow = Object.keys(allItems[0].json);\nconst grid = [headerRow, ...allItems.map(item => Object.values(item.json))];\nconst numCols = headerRow.length;\n\nfunction extractDays(row) {\n  const days = [];\n  let lastYear = new Date().getFullYear();\n  for (let col = 0; col < numCols; col += 4) {\n    const val = String(row[col] || '');\n    const full = val.match(/(\\d{1,2})\\.(\\d{2})\\.(\\d{4})/);\n    const short = val.match(/(\\d{1,2})\\.(\\d{2})(?!\\d)/);\n    let dateStr = null;\n    if (full) {\n      lastYear = parseInt(full[3]);\n      dateStr = `${full[3]}-${full[2].padStart(2,'0')}-${full[1].padStart(2,'0')}`;\n    } else if (short) {\n      dateStr = `${lastYear}-${short[2].padStart(2,'0')}-${short[1].padStart(2,'0')}`;\n    }\n    if (dateStr) days.push({ dateStr, startCol: col });\n  }\n  return days;\n}\n\nfunction isDateRow(row) {\n  let count = 0;\n  for (let col = 0; col < Math.min(numCols, 20); col += 4) {\n    if (String(row[col] || '').match(/\\d{1,2}\\.\\d{2}/)) count++;\n  }\n  return count >= 2;\n}\n\nfunction extractPatientName(val) {\n  return String(val)\n    .replace(/\\s+\\+?\\d[\\d\\s\\-]{7,}.*$/, '')\n    .replace(/\\s+ТЕЛ.*$/i, '')\n    .replace(/\\s+EMAIL.*$/i, '')\n    .replace(/\\s+ЕГН.*$/i, '')\n    .split(/\\s+(?=[а-яА-Яa-zA-Z]*(?:пломба|преглед|фикс|снимк|\\bзр\\b|\\bвб\\b|дете|ретейн|корон|конци|сваляне|брекет|зъб|имплант|екстракц|почиств)/i)[0]\n    .trim() || 'Уважаеми пациент';\n}\n\nlet currentDays = extractDays(grid[0]);\nconst result = [];\n\nfor (let rowIdx = 1; rowIdx < grid.length; rowIdx++) {\n  const row = grid[rowIdx];\n  if (isDateRow(row)) { currentDays = extractDays(row); continue; }\n  for (const day of currentDays) {\n    for (let cab = 0; cab < 2; cab++) {\n      const timeVal = String(row[day.startCol + cab * 2] || '').trim();\n      const patVal  = String(row[day.startCol + cab * 2 + 1] || '').trim();\n      if (!timeVal || !patVal || /^\\*+$/.test(patVal)) continue;\n      const timeMatch = timeVal.match(/^(\\d{1,2}):(\\d{2})$/);\n      if (!timeMatch) continue;\n      const apptDate = new Date(`${day.dateStr}T${timeMatch[1].padStart(2,'0')}:${timeMatch[2]}:00+03:00`);\n      if (isNaN(apptDate.getTime())) continue;\n      const diffHours = (apptDate - now) / (1000 * 60 * 60);\n      let reminderType = null;\n      if (diffHours >= 23.5 && diffHours <= 24.5) reminderType = '24h';\n      else if (diffHours >= 1.75 && diffHours <= 2.25) reminderType = '2h';\n      if (!reminderType) continue;\n      const dedupKey = `${day.dateStr}_${timeVal}_cab${cab + 1}_${reminderType}`;\n      if (staticData.sentReminders[dedupKey]) continue;\n      const apptFormatted = apptDate.toLocaleString('bg-BG', {\n        timeZone: 'Europe/Sofia', day: '2-digit', month: '2-digit',\n        year: 'numeric', hour: '2-digit', minute: '2-digit'\n      });\n      result.push({ json: { patientName: extractPatientName(patVal), appointmentFormatted: apptFormatted, reminderType, cabinet: `Кабинет ${cab + 1}`, dedupKey, to: TEST_NUMBER }});\n    }\n  }\n}\nreturn result;"
+      }
+    },
+    {
+      "id": "node-build",
+      "name": "Build WA Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        930,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = [];\nfor (const item of $input.all()) {\n  const d = item.json;\n  let message = '';\n  if (d.reminderType === '24h') {\n    message = `Уважаеми/а ${d.patientName},\\n\\nИскаме да Ви напомним, че имате предстоящ запис в нашата стоматологична клиника *Ident* утре, на *${d.appointmentFormatted}* ч.\\n\\nМолим Ви да потвърдите присъствието си или да се свържете с нас при необходимост от промяна.\\n\\nС уважение и грижа,\\n*Вашият Ident* 🦷`;\n  } else {\n    message = `Уважаеми/а ${d.patientName},\\n\\nИскаме да Ви напомним, че имате запис в стоматологична клиника *Ident* *след 2 часа* — в *${d.appointmentFormatted}* ч.\\n\\nОчакваме Ви! При нужда от промяна, моля свържете се с нас веднага.\\n\\nС уважение и грижа,\\n*Вашият Ident* 🦷`;\n  }\n  items.push({ json: { ...d, waMessage: `[✅ ТЕСТ | ${d.cabinet} | ${d.reminderType}]\\n\\n` + message }});\n}\nreturn items;"
+      }
+    },
+    {
+      "id": "node-send",
+      "name": "Send WhatsApp via UltraMsg",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1150,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ultramsg.com/instance180287/messages/chat",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "q8zrzc7slx73ual5"
+            },
+            {
+              "name": "to",
+              "value": "={{ $json.to }}"
+            },
+            {
+              "name": "body",
+              "value": "={{ $json.waMessage }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-mark",
+      "name": "Mark Sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1370,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nif (!staticData.sentReminders) staticData.sentReminders = {};\nfor (const item of $input.all()) {\n  if (item.json.dedupKey) staticData.sentReminders[item.json.dedupKey] = new Date().toISOString();\n}\nreturn $input.all();"
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Read Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Read Schedule": {
+      "main": [
+        [
+          {
+            "node": "Parse Schedule & Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Schedule & Filter": {
+      "main": [
+        [
+          {
+            "node": "Build WA Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build WA Message": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp via UltraMsg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp via UltraMsg": {
+      "main": [
+        [
+          {
+            "node": "Mark Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Sofia",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "50c5deed-b97b-49fa-8ae2-10e61f9231d3",
+  "activeVersionId": null,
+  "versionCounter": 13,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "shared": [
+    {
+      "updatedAt": "2026-06-10T20:14:29.297Z",
+      "createdAt": "2026-06-10T20:14:29.297Z",
+      "role": "workflow:owner",
+      "workflowId": "AfYOvMndDU7IazOE",
+      "projectId": "B0GMwDky3A7CXi4t",
+      "project": {
+        "updatedAt": "2026-06-01T15:42:28.600Z",
+        "createdAt": "2026-06-01T15:42:18.323Z",
+        "id": "B0GMwDky3A7CXi4t",
+        "name": "Christoph Makiavelli <chernadchuk200231@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "0ed631d5-bad0-4c81-ab3a-83818d1712f8"
+      }
+    }
+  ],
+  "tags": [],
+  "activeVersion": null
+}
